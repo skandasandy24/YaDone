@@ -1,0 +1,150 @@
+package com.yadone.app
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+
+private fun mb(bytes: Long) = if (bytes <= 0) "" else " (%.0f MB)".format(bytes / 1_048_576.0)
+
+/** One line for the current update state, used in the banner and the App window. */
+private fun Updater.State.line(): String = when (this) {
+    Updater.State.Idle -> "Updates are checked each time you open the app."
+    Updater.State.Checking -> "Checking for updates…"
+    is Updater.State.UpToDate -> "You're on the latest version."
+    is Updater.State.Available -> "Version ${rel.name} is out${mb(rel.sizeBytes)}."
+    is Updater.State.Downloading -> "Downloading ${rel.name}… ${(progress * 100).toInt()}%"
+    is Updater.State.Ready -> "Version ${rel.name} is ready to install."
+    is Updater.State.Installing -> "Installing ${rel.name}… the app will close and update."
+    is Updater.State.Failed -> message
+}
+
+/** Floating card at the bottom when there's an update to get or install. */
+@Composable
+fun UpdateBanner(modifier: Modifier = Modifier) {
+    val c = LocalContext.current
+    val st by Updater.state.collectAsState()
+    var hidden by remember { mutableStateOf<Updater.State?>(null) }
+    val show = (st is Updater.State.Available || st is Updater.State.Ready || st is Updater.State.Downloading) && hidden != st
+    AnimatedVisibility(show, modifier.navigationBarsPadding().padding(12.dp),
+        enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        Row(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(14.dp, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF141630)).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.SystemUpdate, null, tint = Ui.Pink, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("UPDATE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui.Pink)
+                Text(st.line(), fontSize = 14.sp, color = Color.White)
+                (st as? Updater.State.Downloading)?.let {
+                    LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Ui.Pink, trackColor = Color(0x33FFFFFF))
+                }
+            }
+            when (val s = st) {
+                is Updater.State.Available -> Text("GET", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ui.Pink,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).bouncyClick { Updater.download(c, s.rel) }.padding(horizontal = 12.dp, vertical = 8.dp))
+                is Updater.State.Ready -> Text("INSTALL", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ui.Pink,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).bouncyClick { Updater.install(c) }.padding(horizontal = 12.dp, vertical = 8.dp))
+                else -> Unit
+            }
+            if (st !is Updater.State.Downloading)
+                Icon(Icons.Filled.Close, "Later", tint = Ui.Muted, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(50))
+                    .bouncyClick { hidden = st }.padding(10.dp))
+        }
+    }
+}
+
+/** The App window: version and updates, and your data (backup / restore). */
+@Composable
+fun AppSettingsDialog(onDismiss: () -> Unit) {
+    val c = LocalContext.current
+    val st by Updater.state.collectAsState()
+    var confirmRestore by remember { mutableStateOf<android.net.Uri?>(null) }
+    val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) Backup.export(c, uri).fold(
+            { n -> Toast.makeText(c, "Backed up ($n files). Keep this file safe.", Toast.LENGTH_LONG).show() },
+            { Toast.makeText(c, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show() })
+    }
+    val openFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> confirmRestore = uri }
+
+    GameDialog(onDismiss) {
+        DialogTitle("YaDone")
+        Text("Version ${Updater.currentName}", fontSize = 14.sp, color = Ui.Muted)
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Updates")
+        Text(st.line(), fontSize = 14.sp, color = Color.White)
+        (st as? Updater.State.Downloading)?.let {
+            LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(top = 8.dp), color = Ui.Pink, trackColor = Color(0x33FFFFFF))
+        }
+        Spacer(Modifier.height(10.dp))
+        val busy = st is Updater.State.Checking || st is Updater.State.Downloading || st is Updater.State.Installing
+        when (val s = st) {
+            is Updater.State.Available -> BigButton("Download ${s.rel.name}", { Updater.download(c, s.rel) }, icon = Icons.Filled.Download)
+            is Updater.State.Ready -> BigButton("Install ${s.rel.name}", { Updater.install(c) }, icon = Icons.Filled.SystemUpdate)
+            else -> BigButton(if (busy) "Please wait…" else "Check for updates", { if (!busy) Updater.check(c) }, icon = Icons.Filled.Refresh)
+        }
+        Spacer(Modifier.height(8.dp))
+        BigButton("Reinstall update", { if (!busy) Updater.reinstall(c) }, dark = false, icon = Icons.Filled.Replay)
+        Text("Downloads the newest version again and installs it over this one. Use it if the app acts up after an update. " +
+            "Your tasks are kept.", fontSize = 12.sp, color = Ui.Muted, modifier = Modifier.padding(top = 6.dp))
+
+        Spacer(Modifier.height(18.dp))
+        SectionLabel("Your data")
+        Text("Updates never erase your tasks. Your data is also kept safe from uninstalling in three ways:", fontSize = 13.sp, color = Ui.Muted)
+        Text("• A copy is saved every day to Downloads/YaDone on your phone. That folder stays even if the app is deleted.\n" +
+            "• Android's Google backup brings it back when you install again (if Google backup is on).\n" +
+            "• Back up below saves a file wherever you like.", fontSize = 13.sp, lineHeight = 18.sp, color = Ui.Muted,
+            modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Back up", { saveTo.launch("YaDone backup ${LocalDate.now()}.zip") }, Modifier.weight(1f), icon = Icons.Filled.Backup)
+            BigButton("Restore", { openFrom.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f),
+                dark = false, icon = Icons.Filled.Restore)
+        }
+        Spacer(Modifier.height(14.dp))
+        BigButton("Close", onDismiss, dark = false)
+    }
+
+    confirmRestore?.let { uri ->
+        GameDialog({ confirmRestore = null }) {
+            DialogTitle("Restore backup?")
+            Spacer(Modifier.height(8.dp))
+            Text("Everything in the app now is replaced by the backup: tasks, characters, places and settings. The app restarts.",
+                fontSize = 15.sp, color = Ui.Text)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Cancel", { confirmRestore = null }, Modifier.weight(1f), dark = false)
+                BigButton("Restore", {
+                    confirmRestore = null
+                    Backup.restore(c, uri).onFailure { Toast.makeText(c, it.message ?: "Couldn't restore that file.", Toast.LENGTH_LONG).show() }
+                }, Modifier.weight(1f))
+            }
+        }
+    }
+}

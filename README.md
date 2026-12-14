@@ -98,7 +98,7 @@ from `branding/logo.png`.
 **Project layout**
 | Path | What's there |
 | --- | --- |
-| `app/src/main/java/com/missionremind/app/` | All app code (the package name is from the app's first name) |
+| `app/src/main/java/com/yadone/app/` | All app code (the package name is from the app's first name) |
 | `app/src/main/res/raw/` | Ringtones and sound effects |
 | `branding/` | Logo |
 | `tools/` | Scripts that make the art and audio |

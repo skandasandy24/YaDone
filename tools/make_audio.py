@@ -1,4 +1,4 @@
-"""Original music + stings for MissionRemind, synthesised from scratch (no samples).
+"""Original music + stings for YaDone, synthesised from scratch (no samples).
 
 Writes OGG files into app/src/main/res/raw. Run:  python tools/make_audio.py
 """

@@ -18,11 +18,11 @@ fun secret(env: String, prop: String): String? = System.getenv(env) ?: signing.g
 val buildNumber = (System.getenv("YADONE_VERSION_CODE") ?: "1").toInt()
 
 android {
-    namespace = "com.missionremind.app"
+    namespace = "com.yadone.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.missionremind.app"
+        applicationId = "com.yadone.app"
         minSdk = 31
         targetSdk = 36
         versionCode = buildNumber

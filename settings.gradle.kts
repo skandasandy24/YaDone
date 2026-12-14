@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MissionRemind"
+rootProject.name = "YaDone"
 include(":app")
