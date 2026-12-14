@@ -79,7 +79,7 @@ object Updater {
             when {
                 rel == null || rel.code <= currentCode -> state.value = State.UpToDate(rel)
                 auto && isMetered(app) -> state.value = State.Available(rel)
-                else -> download(app, rel)
+                else -> download(app, rel, installAfter = false)   // the private one: we are already inside [job]
             }
         }
     }
