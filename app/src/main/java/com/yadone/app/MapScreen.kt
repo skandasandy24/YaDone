@@ -331,8 +331,8 @@ fun MapScreen(
         selectedId = r?.id
         if (r != null) {
             Sounds.sfx(c, Sounds.POP)
-            panelOpen = false
-            if (r.hasPlace) { flyTo(r); setWaypoint(r.id) }
+            // only tasks with a place go to the map; the rest open over the tasks screen
+            if (r.hasPlace) { panelOpen = false; flyTo(r); setWaypoint(r.id) }
         }
     }
 
@@ -659,7 +659,7 @@ fun MapScreen(
 
         // ---- selected task card ----
         AnimatedVisibility(
-            selected != null && !panelOpen && panelState.isIdle && !panelState.currentState,
+            selected?.hasPlace == true && !panelOpen && panelState.isIdle && !panelState.currentState,
             enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
             exit = slideOutVertically(tween(200)) { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)
@@ -679,6 +679,35 @@ fun MapScreen(
                     onGo = { showRoute(r) },
                 )
             } }
+        }
+
+        // ---- card for a task with no place: over the tasks screen, no map ----
+        val plainSel = selected?.takeIf { !it.hasPlace && panelOpen }
+        AnimatedVisibility(plainSel != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+            Box(Modifier.fillMaxSize().background(Color(0x99000000))
+                .clickable(interactionSource = null, indication = null) { selectedId = null })
+        }
+        AnimatedVisibility(
+            plainSel != null,
+            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)
+        ) {
+            var last by remember { mutableStateOf<Reminder?>(null) }
+            plainSel?.let { last = it }
+            last?.let { r ->
+                TaskCard(
+                    r, me,
+                    onDone = { finish(r, true) },
+                    onSkip = { finish(r, false) },
+                    onSnooze = {
+                        Scheduler.snooze(c, r.id, 10); selectedId = null
+                        Toast.makeText(c, "Snoozed: I'll alert you again in 10 minutes", Toast.LENGTH_SHORT).show()
+                    },
+                    onEdit = { onEdit(r) },
+                    onGo = {},
+                )
+            }
         }
 
         // ---- TASK COMPLETE / FAILED ----

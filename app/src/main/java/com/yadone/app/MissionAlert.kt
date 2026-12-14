@@ -98,7 +98,7 @@ fun AlertScreen(
     LaunchedEffect(Unit) { while (true) { delay(1000); clock = LocalTime.now() } }
 
     Box(Modifier.fillMaxSize()) {
-        CityBackdrop(Modifier.fillMaxSize(), seed = (r.id % 1000).toInt())
+        TaskBackdrop(r)
 
         // centre pin
         Box(Modifier.align(Alignment.Center).offset(y = (-120).dp), contentAlignment = Alignment.Center) {
@@ -194,7 +194,7 @@ fun CheckInScreen(r: Reminder, onYes: () -> Unit, onNo: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(80); shown = true }
     Box(Modifier.fillMaxSize()) {
-        CityBackdrop(Modifier.fillMaxSize(), seed = (r.id % 1000).toInt())
+        TaskBackdrop(r)
         Box(Modifier.align(Alignment.Center).offset(y = (-120).dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(64.dp).background(Color(r.giverColor)).border(3.dp, Color.White), contentAlignment = Alignment.Center) {
                 Icon(if (r.hasCat) r.cat.icon() else Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(38.dp))
@@ -224,4 +224,15 @@ fun CheckInScreen(r: Reminder, onYes: () -> Unit, onNo: () -> Unit) {
             }
         }
     }
+}
+
+
+/** Behind the alert: the drawn city for tasks with a place; a plain glow in the task's colour for the rest. */
+@Composable
+fun TaskBackdrop(r: Reminder) {
+    if (r.hasPlace) { CityBackdrop(Modifier.fillMaxSize(), seed = (r.id % 1000).toInt()); return }
+    val tint = if (r.urgent) Ui.Gold else Color(r.giverColor)
+    Box(Modifier.fillMaxSize()
+        .background(Brush.verticalGradient(listOf(Color(0xFF151935), Color(0xFF1E2450), Color(0xFF0E1124))))
+        .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), Color.Transparent), center = Offset(540f, 760f), radius = 900f)))
 }
