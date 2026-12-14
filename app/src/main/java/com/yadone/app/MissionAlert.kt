@@ -88,7 +88,7 @@ fun AlertScreen(
     onSilence: () -> Unit, onAskLater: (Long) -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onGo: () -> Unit,
     picking: Boolean = false, onPicking: (Boolean) -> Unit = {},
 ) {
-    if (picking) AskLaterDialog(onPick = { onPicking(false); onAskLater(it) }, onDismiss = { onPicking(false) })
+    if (picking) AskLaterDialog(r.id, onPick = { onPicking(false); onAskLater(it) }, onDismiss = { onPicking(false) })
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(80); shown = true }
@@ -148,17 +148,19 @@ fun AlertScreen(
 }
 
 
-/** "Ask me later": pick seconds, minutes or hours; at that time the app asks whether the task got done. */
+/** "Time needed": how long the task will take (seconds, minutes or hours); when it's up the app asks whether it got done. */
 @Composable
-fun AskLaterDialog(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+fun AskLaterDialog(taskId: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val last = remember { AskLater.lastPick(ctx, taskId) }
     val units = listOf(Triple("Seconds", 1_000L, listOf(10, 30, 45)), Triple("Minutes", 60_000L, listOf(5, 15, 30, 45)),
         Triple("Hours", 3_600_000L, listOf(1, 2, 3, 6)))
-    var unit by remember { mutableIntStateOf(1) }
-    var amount by remember { mutableIntStateOf(15) }
+    var unit by remember { mutableIntStateOf(last.first.coerceIn(0, 2)) }
+    var amount by remember { mutableIntStateOf(last.second.coerceIn(1, 999)) }
     val ms = amount * units[unit].second
     GameDialog(onDismiss) {
-        DialogTitle("Ask me later")
-        Text("When should I check if you finished it?", fontSize = 15.sp, color = Ui.Muted)
+        DialogTitle("Time needed")
+        Text("How long will it take you? When the time is up, I'll check if you finished it.", fontSize = 15.sp, color = Ui.Muted)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             units.forEachIndexed { i, u ->
@@ -180,9 +182,9 @@ fun AskLaterDialog(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
             units[unit].third.forEach { n -> Pill("$n", amount == n) { amount = n } }
         }
         Spacer(Modifier.height(14.dp))
-        Text("I'll ask at ${AskLater.label(System.currentTimeMillis() + ms)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
+        Text("Done by ${AskLater.label(System.currentTimeMillis() + ms)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
         Spacer(Modifier.height(16.dp))
-        BigButton("Ask me then", { onPick(ms) }, icon = Icons.Filled.Schedule)
+        BigButton("Start", { AskLater.savePick(ctx, taskId, unit, amount); onPick(ms) }, icon = Icons.Filled.Timer)
         Spacer(Modifier.height(8.dp))
         BigButton("Cancel", onDismiss, dark = false)
     }

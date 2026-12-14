@@ -24,7 +24,7 @@ object Scheduler {
     fun at(c: Context, id: Long, attempt: Int, slot: Int, whenMs: Long, primary: Boolean) =
         setAlarm(c, alarmIntent(c, id, attempt, slot, primary), whenMs)
 
-    /** "Ask me later": the check-in alarm that asks whether the task got done. Own action, so it never clashes with rings. */
+    /** "Time needed": the check-in alarm that asks whether the task got done. Own action, so it never clashes with rings. */
     private fun askIntent(c: Context, id: Long): PendingIntent = PendingIntent.getBroadcast(
         c, (id % 1_000_000).toInt() * 10, Intent(c, AlarmReceiver::class.java).setAction(ACTION_ASK).putExtra("id", id),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

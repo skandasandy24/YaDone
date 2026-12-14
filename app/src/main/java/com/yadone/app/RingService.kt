@@ -63,11 +63,18 @@ class RingService : Service() {
         private const val CH_ASK = "task_checkin"
         fun askNid(id: Long) = (id % 100000).toInt() + 300000
 
-        /** Check-in time for "ask me later": full-screen "Did you finish it?" with YES / NO on the notification too. */
+        /** Check-in when the "time needed" is up: rings with the task's own tone and asks "Did you finish it?". */
         fun ask(c: Context, r: Reminder) {
+            c.startForegroundService(Intent(c, RingService::class.java).setAction("ask").putExtra("id", r.id))
+        }
+
+        /** The check-in notification: full-screen "Did you finish it?" with YES / NO buttons. */
+        fun askNotification(c: Context, r: Reminder): Notification {
             val nm = c.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH_ASK, "Task check-ins", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Asks whether a task got done, at the time you chose"
+                description = "Asks whether a task got done when its time needed is up"
+                setSound(null, null) // the task's own tone plays instead
+                enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             })
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -75,7 +82,7 @@ class RingService : Service() {
             val full = PendingIntent.getActivity(c, 300000 + code, CallActivity.askIntent(c, r.id), flags)
             fun answer(action: String, n: Int) = PendingIntent.getService(c, 300000 + code + n,
                 Intent(c, RingService::class.java).setAction(action).putExtra("id", r.id), flags)
-            nm.notify(askNid(r.id), Notification.Builder(c, CH_ASK)
+            return Notification.Builder(c, CH_ASK)
                 .setSmallIcon(R.drawable.ic_stat_call)
                 .setContentTitle("Did you finish it?")
                 .setContentText(r.title)
@@ -84,10 +91,9 @@ class RingService : Service() {
                 .addAction(Notification.Action.Builder(null, "✕ No", answer("skip", 2)).build())
                 .setFullScreenIntent(full, true)
                 .setContentIntent(full)
-                .setCategory(Notification.CATEGORY_REMINDER)
+                .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setAutoCancel(true)
-                .build())
+                .build()
         }
 
         fun send(c: Context, action: String, id: Long = -1) {
@@ -108,12 +114,14 @@ class RingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "ring" -> startRinging(intent.getLongExtra("id", -1), intent.getIntExtra("attempt", 0))
+            "ask" -> startAsking(intent.getLongExtra("id", -1))
             "answered" -> startCall()
             "hangup" -> finishRinging()
             "decline" -> finishRinging()
             "done", "skip" -> {
                 val id = intent.getLongExtra("id", -1).takeIf { it != -1L } ?: currentId
                 if (id != -1L) {
+                    if (id == askingId) askingId = -1L // answered: no reminder left behind
                     getSystemService(NotificationManager::class.java).cancel(askNid(id))
                     AskLater.clear(this, id)
                     if (intent.action == "done") Missions.complete(this, id) else Missions.fail(this, id)
@@ -151,6 +159,27 @@ class RingService : Service() {
         handler.postDelayed({ missed(r) }, RING_MS)
     }
 
+    /** Id of the task whose check-in is ringing (-1 when none). */
+    private var askingId = -1L
+
+    private fun startAsking(id: Long) {
+        val r = ReminderStore.get(this, id)
+        createChannels()
+        if (r == null) {
+            startForeground(NID, Notification.Builder(this, CH_CALL).setSmallIcon(R.drawable.ic_stat_call).build(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+            finishRinging(); return
+        }
+        stopSound()
+        handler.removeCallbacksAndMessages(null)
+        currentId = id
+        askingId = id
+        startForeground(NID, askNotification(this, r), ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        startSound(r.sound)
+        // ring for a while, then go quiet but leave the question in the notifications
+        handler.postDelayed({ finishRinging() }, RING_MS)
+    }
+
     private fun missed(r: Reminder) {
         val willRetry = attempt < r.retries
         if (willRetry) {
@@ -175,6 +204,13 @@ class RingService : Service() {
     private fun finishRinging() {
         handler.removeCallbacksAndMessages(null)
         stopSound()
+        // a check-in that wasn't answered stays as a notification you can still answer
+        if (askingId != -1L) {
+            val id = askingId; askingId = -1L
+            ReminderStore.get(this, id)?.takeIf { it.status == Status.PENDING && !it.isDone }?.let {
+                getSystemService(NotificationManager::class.java).notify(askNid(id), askNotification(this, it))
+            }
+        }
         currentId = -1L
         CallState.ringing.value = null
         CallState.inCall.value = null
@@ -194,7 +230,7 @@ class RingService : Service() {
         nm.createNotificationChannels(listOf(call, missed))
     }
 
-    /** Opens the alert with the "ask me later" picker up. */
+    /** Opens the alert with the "time needed" picker up. */
     private fun askPick(id: Long, code: Int): PendingIntent = PendingIntent.getActivity(
         this, code, CallActivity.intent(this, id, true).putExtra("pick", true),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -233,7 +269,7 @@ class RingService : Service() {
             .setColor(0xFFFF4F9A.toInt())
             .addAction(Notification.Action.Builder(null, "Silence", answer).build())
             // no Done straight away: you choose when to be asked whether it got done
-            .addAction(Notification.Action.Builder(null, "⏱ Ask me later", askPick(r.id, 7)).build())
+            .addAction(Notification.Action.Builder(null, "⏱ Time needed", askPick(r.id, 7)).build())
             .addAction(Notification.Action.Builder(null, "Snooze", act("snooze", r.id, 8)).build())
             .setFullScreenIntent(full, true)
             .setContentIntent(full)
@@ -257,7 +293,7 @@ class RingService : Service() {
             .setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomContentView(taskViews(r, false))
             .setColor(0xFFFF4F9A.toInt())
-            .addAction(Notification.Action.Builder(null, "⏱ Ask me later", askPick(r.id, 9)).build())
+            .addAction(Notification.Action.Builder(null, "⏱ Time needed", askPick(r.id, 9)).build())
             .addAction(
                 // main missions can't be skipped: offer a snooze instead
                 if (r.urgent) Notification.Action.Builder(null, "⏰ Snooze", act("snooze", r.id, 10)).build()

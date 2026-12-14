@@ -78,7 +78,7 @@ class CallActivity : ComponentActivity() {
     private fun askLater(delayMs: Long) {
         RingService.send(this, "hangup")
         Scheduler.askIn(this, reminder.id, delayMs)
-        Toast.makeText(this, "Got it. I'll ask you at ${AskLater.label(System.currentTimeMillis() + delayMs)}", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Go! I'll check in at ${AskLater.label(System.currentTimeMillis() + delayMs)}", Toast.LENGTH_LONG).show()
         result = null
         finish()
     }
@@ -110,11 +110,14 @@ class CallActivity : ComponentActivity() {
 
     private fun end(ok: Boolean) {
         if (result != null) return
-        if (!asking) RingService.send(this, "hangup")
+        // answered: drop the check-in first so hanging up doesn't leave it behind
         getSystemService(android.app.NotificationManager::class.java).cancel(RingService.askNid(reminder.id))
+        RingService.send(this, if (asking) (if (ok) "done" else "skip") else "hangup", reminder.id)
         AskLater.clear(this, reminder.id)
-        if (ok) Missions.complete(this, reminder.id) else Missions.fail(this, reminder.id)
-        Sounds.sfx(this, if (ok) Sounds.PASS else Sounds.FAIL)
+        if (!asking) {
+            if (ok) Missions.complete(this, reminder.id) else Missions.fail(this, reminder.id)
+            Sounds.sfx(this, if (ok) Sounds.PASS else Sounds.FAIL)
+        }
         result = ok
         lifecycleScope.launch { delay(4000); if (!isFinishing) finish() }
     }

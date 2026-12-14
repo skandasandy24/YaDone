@@ -1254,7 +1254,7 @@ fun TaskCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Schedule, null, tint = Ui.Pink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("I'LL ASK IF YOU FINISHED IT AT ${AskLater.label(askAt).uppercase()}",
+                    Text("IN PROGRESS · CHECK-IN AT ${AskLater.label(askAt).uppercase()}",
                         fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Pink, letterSpacing = 0.4.sp)
                 }
             }
@@ -1264,14 +1264,14 @@ fun TaskCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Place, null, tint = Ui.Green, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("COMPLETES WHEN YOU'RE WITHIN ${if (r.radiusM < 1000) "${r.radiusM} m" else "1 km"}",
+                    Text("COMPLETES WHEN YOU'RE WITHIN ${Geo.radiusLabel(r.radiusM).uppercase()}",
                         fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Green, letterSpacing = 0.4.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (onAskLater != null) Hint("Ask me later", Icons.Filled.Schedule, light = !DayNight.day, onClick = onAskLater)
+                if (onAskLater != null) Hint("Time needed", Icons.Filled.Timer, light = !DayNight.day, onClick = onAskLater)
                 else if (!r.usesPlace) Hint("Done", Icons.Filled.Check, light = !DayNight.day, onClick = onDone)
                 if (r.usesTime) Hint("Snooze", Icons.Filled.Snooze, light = !DayNight.day, onClick = onSnooze)
                 if (!r.urgent) Hint("Skip", Icons.Filled.Close, light = !DayNight.day, onClick = onSkip)

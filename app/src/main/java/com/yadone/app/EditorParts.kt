@@ -220,9 +220,20 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
                 }
                 if (r.trigger != Trigger.TIME) {
                     SectionLabel("Counts as there within")
+                    // any radius from 50 m to 5 km: slide, or tap a quick pick
+                    val idx = Geo.RADII.indexOfFirst { it >= r.radiusM }.let { if (it < 0) Geo.RADII.lastIndex else it }
+                    Text(Geo.radiusLabel(r.radiusM), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Ui.Text)
+                    Slider(
+                        value = idx.toFloat(), onValueChange = { v -> onChange(r.copy(radiusM = Geo.RADII[v.toInt().coerceIn(0, Geo.RADII.lastIndex)])) },
+                        valueRange = 0f..Geo.RADII.lastIndex.toFloat(), steps = Geo.RADII.size - 2,
+                        colors = SliderDefaults.colors(thumbColor = Ui.Pink, activeTrackColor = Ui.Pink, inactiveTrackColor = Ui.Tile,
+                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(100, 200, 500, 1000).forEach { m -> Pill(if (m < 1000) "$m m" else "1 km", r.radiusM == m) { onChange(r.copy(radiusM = m)) } }
+                        listOf(100, 200, 500, 1000).forEach { m -> Pill(Geo.radiusLabel(m), r.radiusM == m) { onChange(r.copy(radiusM = m)) } }
                     }
+                    if (r.radiusM < 100) Text("Under 100 m the phone may notice you've arrived a little late, especially indoors.",
+                        fontSize = 13.sp, color = Ui.Muted)
                     if (!Geo.hasBackground(c)) Text("This needs location set to \"Allow all the time\". You'll be asked when you save.",
                         fontSize = 13.sp, color = Ui.GoldText)
                 }

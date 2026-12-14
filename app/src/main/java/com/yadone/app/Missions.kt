@@ -88,7 +88,7 @@ object Geo {
             .map {
                 Geofence.Builder()
                     .setRequestId(it.id.toString())
-                    .setCircularRegion(it.lat!!, it.lng!!, it.radiusM.toFloat().coerceAtLeast(100f))
+                    .setCircularRegion(it.lat!!, it.lng!!, it.radiusM.toFloat().coerceAtLeast(50f))
                     .setExpirationDuration(Geofence.NEVER_EXPIRE)
                     .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
                     .setNotificationResponsiveness(30_000)
@@ -116,6 +116,10 @@ object Geo {
         Location.distanceBetween(aLat, aLng, bLat, bLng, out)
         return out[0]
     }
+
+    /** Radius choices for "counts as there", 50 m to 5 km. */
+    val RADII = listOf(50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000)
+    fun radiusLabel(m: Int): String = if (m < 1000) "$m m" else if (m % 1000 == 0) "${m / 1000} km" else "%.1f km".format(m / 1000f)
 
     fun distanceLabel(m: Float): String = if (m < 1000) "${m.toInt()} m" else "%.2f km".format(m / 1000f)
 
