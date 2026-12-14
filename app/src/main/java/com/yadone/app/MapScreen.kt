@@ -543,6 +543,7 @@ fun MapScreen(
                                     onPick = { r -> select(r) },
                                     onNew = { catId -> onNew(null, who, catId) },
                                     onEditCat = { catEdit = it },
+                                    onEditTask = { r -> onEdit(r) },
                                     onCompleted = { pane = Pane.COMPLETED },
                                     onPlaces = { pane = Pane.PLACES },
                                     onSetup = onSetup,
@@ -675,7 +676,7 @@ fun MapScreen(
                         Scheduler.snooze(c, r.id, 10); selectedId = null
                         Toast.makeText(c, "Snoozed: I'll alert you again in 10 minutes", Toast.LENGTH_SHORT).show()
                     },
-                    onEdit = { onEdit(r) },
+                    onEdit = null, // editing lives in the character sections
                     onGo = { showRoute(r) },
                 )
             } }
@@ -704,7 +705,7 @@ fun MapScreen(
                         Scheduler.snooze(c, r.id, 10); selectedId = null
                         Toast.makeText(c, "Snoozed: I'll alert you again in 10 minutes", Toast.LENGTH_SHORT).show()
                     },
-                    onEdit = { onEdit(r) },
+                    onEdit = null, // editing lives in the character sections
                     onGo = {},
                 )
             }
@@ -876,6 +877,7 @@ fun taskLook(r: Reminder): Pair<ImageVector, Color> {
 private fun TaskList(
     list: List<Reminder>, cats: List<Category>, who: Long?, whoName: String?, selectedId: Long?, me: Location?, now: Long,
     onPick: (Reminder) -> Unit, onNew: (String?) -> Unit, onEditCat: (Category) -> Unit,
+    onEditTask: (Reminder) -> Unit,
     onCompleted: () -> Unit, onPlaces: () -> Unit, onSetup: () -> Unit,
 ) {
     // Character -> categories -> tasks. Main missions first in each category.
@@ -913,7 +915,7 @@ private fun TaskList(
                     onLong = cat?.let { { onEditCat(it) } },
                     onAdd = { onNew(catId) })
             }
-            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null) { onPick(r) } }
+            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = if (who != null) ({ onEditTask(r) }) else null) { onPick(r) } }
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -948,13 +950,16 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
 }
 
 @Composable
-private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false, onClick: () -> Unit) {
+/** onEdit is set only inside a character's section: a pencil on the row (and a long-press) opens the editor. */
+private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false,
+                    onEdit: (() -> Unit)? = null, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
     val fg = if (sel) Ui.OnSel else Ui.Text
     val doneToday = r.isDone && r.repeat != Repeat.NONE
     Column(Modifier.fillMaxWidth().alpha(if (doneToday && !sel) 0.55f else 1f)) {
         Row(
-            Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(3.dp), pressed = 0.97f, onClick = onClick)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp))
+                .combinedClickable(onLongClick = onEdit, onClick = onClick)
                 .then(if (sel) Modifier.background(Ui.selBrushH, RoundedCornerShape(3.dp)) else Modifier)
                 .padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -983,6 +988,12 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
                 }
                 if (showDesc) Text(r.message, fontSize = 14.sp, lineHeight = 18.sp, color = if (sel) Ui.OnSelMuted else Ui.Muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+            }
+            if (onEdit != null) {
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(38.dp).bouncyClick(CircleShape, pressed = 0.85f, onClick = onEdit), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Edit, "Edit ${r.title}", tint = if (sel) Ui.OnSelMuted else Ui.Muted, modifier = Modifier.size(20.dp))
+                }
             }
         }
         Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(if (sel) Color.Transparent else Ui.hair(0x2E)))
