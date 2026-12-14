@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+# signing: the key lives outside the repo (../YaDone-signing) and in GitHub secrets
+*.jks
+*.keystore
+keystore.properties
+# old voice experiment, not used by the app
+voice samples/
+tools/voices_original.bin
+tools/make_voices.py

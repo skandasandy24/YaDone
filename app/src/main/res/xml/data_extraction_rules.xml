@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto Backup: tasks, characters, categories, places, photos and settings go to the user's Google
+     backup and come back on reinstall. Update downloads (cache) and the update checker's notes stay out. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="." />
+        <include domain="sharedpref" path="settings.xml" />
+        <exclude domain="file" path="test_reminder.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="." />
+        <include domain="sharedpref" path="settings.xml" />
+        <exclude domain="file" path="test_reminder.json" />
+    </device-transfer>
+</data-extraction-rules>

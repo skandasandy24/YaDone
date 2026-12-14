@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets adb fire a test alert, e.g.
+     adb shell am broadcast -n com.missionremind.app/.DebugAlertReceiver (extra int "sec", default 3)
+     Guarded by the DUMP permission, which only the shell / system hold. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".DebugAlertReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

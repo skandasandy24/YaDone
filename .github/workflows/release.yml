@@ -1,0 +1,61 @@
+# Every push to main builds a signed YaDone APK and publishes it as GitHub release v<number>.
+# Installed apps check the latest release and update themselves (see Updater.kt).
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version number
+        # run 1 becomes version 2, so the first release is newer than a first local build (version 1)
+        run: echo "YADONE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.YADONE_KEYSTORE_B64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/yadone.jks"
+          echo "YADONE_KEYSTORE_FILE=$RUNNER_TEMP/yadone.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        env:
+          YADONE_KEYSTORE_PASSWORD: ${{ secrets.YADONE_KEYSTORE_PASSWORD }}
+          YADONE_KEY_ALIAS: ${{ secrets.YADONE_KEY_ALIAS }}
+          YADONE_KEY_PASSWORD: ${{ secrets.YADONE_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --console=plain
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk YaDone.apk
+          git log -1 --pretty=%B > notes.txt
+          gh release create "v$YADONE_VERSION_CODE" YaDone.apk \
+            --title "YaDone 1.0.$YADONE_VERSION_CODE" --notes-file notes.txt --latest

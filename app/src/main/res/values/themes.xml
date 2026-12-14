@@ -1,0 +1,11 @@
+<resources>
+    <color name="ic_launcher_background">#1B2152</color>
+    <style name="Theme.MissionRemind" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1B2152</item>
+        <item name="android:windowSplashScreenBackground">#3A3FCC</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+    </style>
+    <style name="Theme.MissionRemind.Call" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
