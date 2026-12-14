@@ -16,15 +16,13 @@ and when it's time, your phone rings like a call.</p>
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/splash-phone.png" width="200" alt="Opening animation: a phone buzzes">
-  &nbsp;
-  <img src="docs/screenshots/splash-tick.png" width="200" alt="Opening animation: it becomes the YaDone tick">
-  &nbsp;
-  <img src="docs/screenshots/tasks.png" width="200" alt="The task list">
-  &nbsp;
-  <img src="docs/screenshots/welcome.png" width="200" alt="First launch welcome">
-</p>
+| Your tasks | One character's tasks | A task on the map |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/tasks.png" width="230" alt="Task list grouped into Work, Fitness and Errands, with main missions marked by gold diamonds"> | <img src="docs/screenshots/character.png" width="230" alt="Marcus's page showing his tasks with their descriptions"> | <img src="docs/screenshots/map.png" width="230" alt="Client meeting selected on the map, with a pulsing ring on the office"> |
+| **Editing a task** | **Picking an icon** | **Settings and backups** |
+| <img src="docs/screenshots/editor.png" width="230" alt="Task editor with completion modes, category, icon and main mission switch"> | <img src="docs/screenshots/icon-picker.png" width="230" alt="Icon and colour picker"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings window with update and backup buttons"> |
+
+<sub>Screenshots use made-up example tasks, characters and places.</sub>
 
 ---
 
