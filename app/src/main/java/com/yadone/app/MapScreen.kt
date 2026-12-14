@@ -273,11 +273,19 @@ fun MapScreen(
         if (!styleReady) return@LaunchedEffect
         val l = me
         if (wp == null || l == null) { Route.show(m, null); routeM = null; return@LaunchedEffect }
-        val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        suspend fun get() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             Route.fetch(l.latitude, l.longitude, wp.lat!!, wp.lng!!)
         }
+        var path = get()
         Route.show(m, path)
         routeM = path.meters
+        // no server answered: keep the straight line only until a road route comes through
+        var tries = 0
+        while (!path.road && tries++ < 20) {
+            kotlinx.coroutines.delay(15_000)
+            path = get()
+            if (path.road) { Route.show(m, path); routeM = path.meters }
+        }
     }
 
     // ---- music ----

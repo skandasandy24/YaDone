@@ -18,8 +18,8 @@ import java.net.URL
 
 /**
  * Waypoint: a GPS-style route line from you to the active place task, drawn on the map.
- * Road routes come from the public OSRM server (OpenStreetMap data); if it can't be reached,
- * a straight line is drawn instead.
+ * Road routes come from public OSRM servers (OpenStreetMap data); if none can be reached,
+ * a straight line is drawn and the map keeps retrying.
  */
 object Route {
     private const val SRC = "waypoint-route"
@@ -33,23 +33,37 @@ object Route {
 
     data class Path(val points: List<Pair<Double, Double>>, val meters: Double?, val road: Boolean)
 
-    /** Blocking network call: run off the main thread. Points are (lat, lng). */
+    /** Free OSRM servers on OpenStreetMap data, tried in order: the demo server is busy at times. */
+    private val SERVERS = listOf(
+        "https://router.project-osrm.org/route/v1/driving",
+        "https://routing.openstreetmap.de/routed-car/route/v1/driving",
+    )
+
+    /** Blocking network call: run off the main thread. Points are (lat, lng). Straight line only if every server fails. */
     fun fetch(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): Path {
-        val straight = Path(listOf(fromLat to fromLng, toLat to toLng), null, false)
-        return runCatching {
-            val url = URL("https://router.project-osrm.org/route/v1/driving/$fromLng,$fromLat;$toLng,$toLat?overview=full&geometries=geojson")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000; readTimeout = 8000
-                setRequestProperty("User-Agent", "YaDone/0.1 (personal reminder app)")
-            }
-            conn.inputStream.bufferedReader().use { it.readText() }.let { body ->
-                val r = JSONObject(body).getJSONArray("routes").getJSONObject(0)
-                val coords = r.getJSONObject("geometry").getJSONArray("coordinates")
-                val pts = (0 until coords.length()).map { i -> coords.getJSONArray(i).let { it.getDouble(1) to it.getDouble(0) } }
-                // join the road route to your exact spot and the exact pin
-                Path(listOf(fromLat to fromLng) + pts + listOf(toLat to toLng), r.optDouble("distance"), true)
-            }
-        }.getOrDefault(straight)
+        for (base in SERVERS) {
+            runCatching { road(base, fromLat, fromLng, toLat, toLng) }
+                .onSuccess { return it }
+                .onFailure { android.util.Log.w("YaDoneRoute", "road route from $base failed", it) }
+        }
+        return Path(listOf(fromLat to fromLng, toLat to toLng), null, false)
+    }
+
+    private fun road(base: String, fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): Path {
+        val url = URL("$base/$fromLng,$fromLat;$toLng,$toLat?overview=full&geometries=geojson")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6000; readTimeout = 8000
+            setRequestProperty("User-Agent", "YaDone/0.1 (personal reminder app)")
+        }
+        if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
+        val o = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        if (o.optString("code") != "Ok") error("router said ${o.optString("code")}")
+        val r = o.getJSONArray("routes").getJSONObject(0)
+        val coords = r.getJSONObject("geometry").getJSONArray("coordinates")
+        val pts = (0 until coords.length()).map { i -> coords.getJSONArray(i).let { it.getDouble(1) to it.getDouble(0) } }
+        if (pts.size < 2) error("empty route")
+        // join the road route to your exact spot and the exact pin
+        return Path(listOf(fromLat to fromLng) + pts + listOf(toLat to toLng), r.optDouble("distance"), true)
     }
 
     /** Adds the route source and its two line layers (white casing + pink line) under the buildings. */
