@@ -21,6 +21,8 @@ and when it's time, your phone rings like a call.</p>
 | <img src="docs/screenshots/tasks.png" width="230" alt="Task list grouped into Work, Fitness and Errands, with main missions marked by gold diamonds"> | <img src="docs/screenshots/character.png" width="230" alt="Marcus's page showing his tasks with their descriptions"> | <img src="docs/screenshots/map.png" width="230" alt="Client meeting selected on the map, with a pulsing ring on the office"> |
 | **Editing a task** | **Picking an icon** | **Settings and backups** |
 | <img src="docs/screenshots/editor.png" width="230" alt="Task editor with completion modes, category, icon and main mission switch"> | <img src="docs/screenshots/icon-picker.png" width="230" alt="Icon and colour picker"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings window with update and backup buttons"> |
+| **Nearby places** | | |
+| <img src="docs/screenshots/map-places.png" width="230" alt="Map with small gray icons for restaurants, a cafe, fast food, a mall, a supermarket and a petrol bunk"> | | |
 
 <sub>Screenshots use made-up example tasks, characters and places.</sub>
 
@@ -52,6 +54,7 @@ and when it's time, your phone rings like a call.</p>
   - **When I get there**: it's marked done by itself when you arrive.
   - **Time or arrival**: whichever comes first.
 - **Set destination** draws the route on the in-app map. A pulsing circle shows where you're going.
+- Small gray icons show nearby **restaurants, cafés, fast food, petrol bunks, supermarkets, malls and clothing stores** when you zoom in (from OpenStreetMap).
 
 **Made to stay with you**
 - **Updates itself.** New versions download over Wi-Fi and install with one tap (the first time) or quietly after that.

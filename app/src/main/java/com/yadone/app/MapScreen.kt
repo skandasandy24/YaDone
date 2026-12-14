@@ -156,7 +156,7 @@ fun GameMap(
                 isTiltGesturesEnabled = true
             }
             map.cameraPosition = CameraPosition.Builder().target(HYDERABAD).zoom(12.0).build()
-            map.setStyle(Style.Builder().fromUri("asset://map_style.json")) { Route.install(map); styled(); move() }
+            map.setStyle(Style.Builder().fromUri("asset://map_style.json")) { Route.install(map); Pois.install(view.context, map); styled(); move() }
             map.addOnCameraMoveListener { move() }
             map.addOnCameraIdleListener { move() }
             map.addOnMapClickListener { tap(it); true }
