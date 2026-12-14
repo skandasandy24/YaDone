@@ -587,6 +587,7 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 18.dp)
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (wp != null) Hint("Clear waypoint", Icons.Filled.WrongLocation) { setWaypoint(null) }
                 Hint("Add place", Icons.Filled.AddLocationAlt) { addPlace = true }
                 Hint("Legend", Icons.Filled.Map) { pane = Pane.PLACES; panelOpen = true }
                 Hint("Recenter", Icons.Filled.MyLocation) { recenter() }
