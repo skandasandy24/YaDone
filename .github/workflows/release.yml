@@ -32,7 +32,7 @@ jobs:
 
       - name: Version number
         # run 1 becomes version 2, so the first release is newer than a first local build (version 1)
-        run: echo "YADONE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+        run: echo "YADONE_VERSION_CODE=$((GITHUB_RUN_NUMBER + 6))" >> "$GITHUB_ENV"
 
       - name: Signing key
         env:
