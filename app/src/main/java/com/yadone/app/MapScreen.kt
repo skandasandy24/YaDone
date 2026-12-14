@@ -880,7 +880,7 @@ private fun TaskList(
     onEditTask: (Reminder) -> Unit,
     onCompleted: () -> Unit, onPlaces: () -> Unit, onSetup: () -> Unit,
 ) {
-    // Character -> categories -> tasks. Main missions first in each category.
+    // Character -> categories -> tasks, each category in time-of-day order (done ones last).
     // repeating tasks stay listed after you finish them for today (dimmed, DONE TODAY) so they don't seem to vanish
     val open = list.filter { !it.isFailed && (!it.isDone || it.repeat != Repeat.NONE) && (who == null || it.giverId == who) }
     val known = cats.map { it.id }.toSet()
@@ -907,7 +907,7 @@ private fun TaskList(
         order.forEach { catId ->
             val cat = cats.find { it.id == catId }
             val key = catId ?: "_other"
-            val rows = byCat[catId].orEmpty().sortedWith(compareBy<Reminder> { it.isDone }.thenByDescending { it.urgent }.thenBy { it.nextAt() ?: Long.MAX_VALUE })
+            val rows = byCat[catId].orEmpty().sortedWith(compareBy<Reminder> { it.isDone }.thenBy { it.hour * 60 + it.minute }.thenBy { it.title.lowercase() })
             val isFolded = key in folded
             if (showHeaders) item(key = "h_$key") {
                 CategoryHeader(cat, rows.size, isFolded,
@@ -915,7 +915,7 @@ private fun TaskList(
                     onLong = cat?.let { { onEditCat(it) } },
                     onAdd = { onNew(catId) })
             }
-            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = { onEditTask(r) }) { onPick(r) } }
+            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = if (who == null) ({ onEditTask(r) }) else null) { onPick(r) } }
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -950,7 +950,7 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
 }
 
 @Composable
-/** onEdit: a pencil on the row (and a long-press) opens the editor. Task lists are the only place to edit. */
+/** onEdit: a pencil on the row (and a long-press) opens the editor. Only the main Tasks list edits; character sections don't. */
 private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false,
                     onEdit: (() -> Unit)? = null, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
