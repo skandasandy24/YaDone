@@ -211,13 +211,14 @@ fun MapScreen(
     var centeredOnce by remember { mutableStateOf(false) }
     var panelOpen by remember { mutableStateOf(true) }
     var pane by remember { mutableStateOf(Pane.LIST) }
-    // Whose tasks the Tasks screen shows: null = everyone, 0 = mine, otherwise a character's id.
-    var who by remember { mutableStateOf<Long?>(null) }
+    // Whose tasks the Tasks screen shows: 0 = mine, otherwise a character's id (never empty).
+    // A character is always picked (ME to start); there is no all-tasks list.
+    var who by remember { mutableStateOf<Long?>(0L) }
     val cats by CategoryStore.flow.collectAsState()
     val givers by GiverStore.flow.collectAsState()
     var giverEdit by remember { mutableStateOf<Giver?>(null) }
     var giverNew by remember { mutableStateOf(false) }
-    LaunchedEffect(givers) { if (who != null && who != 0L && givers.none { it.id == who }) who = null }
+    LaunchedEffect(givers) { if (who == null || (who != 0L && givers.none { it.id == who })) who = 0L }
     LaunchedEffect(Unit) { CategoryStore.all(c); GiverStore.all(c) }
     var catEdit by remember { mutableStateOf<Category?>(null) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
@@ -529,7 +530,7 @@ fun MapScreen(
                         Rail(
                             who = who, givers = givers, panelOpen = true, music = music, list = list,
                             onMap = { panelOpen = false; pane = Pane.LIST; Sounds.sfx(c, Sounds.POP) },
-                            onWho = { id -> who = if (who == id) null else id; pane = Pane.LIST; Sounds.sfx(c, Sounds.POP) },
+                            onWho = { id -> who = id; pane = Pane.LIST; Sounds.sfx(c, Sounds.POP) },
                             onEditGiver = { giverEdit = it },
                             onAddGiver = { giverNew = true },
                             onMusic = { music = !music; Sounds.setMusic(c, music) },
@@ -915,7 +916,7 @@ private fun TaskList(
                     onLong = cat?.let { { onEditCat(it) } },
                     onAdd = { onNew(catId) })
             }
-            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = if (who == null) ({ onEditTask(r) }) else null) { onPick(r) } }
+            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = true, onEdit = { onEditTask(r) }) { onPick(r) } }
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -950,7 +951,7 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
 }
 
 @Composable
-/** onEdit: a pencil on the row (and a long-press) opens the editor. Only the main Tasks list edits; character sections don't. */
+/** Tap opens the task's card; long-press (onEdit) opens the editor. */
 private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false,
                     onEdit: (() -> Unit)? = null, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
@@ -988,12 +989,6 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
                 }
                 if (showDesc) Text(r.message, fontSize = 14.sp, lineHeight = 18.sp, color = if (sel) Ui.OnSelMuted else Ui.Muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-            }
-            if (onEdit != null) {
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.size(38.dp).bouncyClick(CircleShape, pressed = 0.85f, onClick = onEdit), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Edit, "Edit ${r.title}", tint = if (sel) Ui.OnSelMuted else Ui.Muted, modifier = Modifier.size(20.dp))
-                }
             }
         }
         Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(if (sel) Color.Transparent else Ui.hair(0x2E)))

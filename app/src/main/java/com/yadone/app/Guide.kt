@@ -50,7 +50,7 @@ private val GUIDE = listOf(
     GuideSection("THE TASKS SCREEN: LEFT BAR", listOf(
         GuideItem(Icons.Filled.Navigation, "Arrow", "Goes back to the map."),
         GuideItem(Icons.Filled.Person, "People",
-            "ME is your own tasks. Below it are the characters who give you tasks, as initials badges in their colour. Tap one to see only their tasks; tap it again to see everyone's. Long-press a character to rename, recolour or delete them."),
+            "ME is your own tasks. Below it are the characters who give you tasks, as initials badges in their colour. One is always picked: tap a character to see their tasks. Long-press a character to rename, recolour or delete them."),
         GuideItem(Icons.Filled.PersonAdd, "New character", "Adds a person who gives you tasks: a name and a colour. Their badge uses the first two letters of the name, or the first letters of the first two words."),
         GuideItem(Icons.Filled.Star, "Lit, dimmed and gold diamonds",
             "A gold diamond and a lavender bar mean that person has open tasks. A dimmed badge means they have none right now. The pink bar marks who you're looking at."),
@@ -61,7 +61,7 @@ private val GUIDE = listOf(
         GuideItem(Icons.Filled.List, "Categories",
             "Each person's tasks are grouped by category (Gym, Bills, College...), in time order: earliest first, done ones at the bottom. Tap a category heading to fold it; tap its + to add a task there; long-press it to edit the category. Tasks without one sit under OTHER. Make categories in New task: the app picks a matching icon."),
         GuideItem(Icons.Filled.TouchApp, "Tap a task",
-            "Opens its card. If it has a place, the map flies there and draws the route; otherwise the card opens over the list. To change a task, tap the pencil on its row in the main Tasks list (or long-press the row)."),
+            "Opens its card. If it has a place, the map flies there and draws the route; otherwise the card opens over the list. To change a task, long-press it in the list."),
         GuideItem(Icons.Filled.TaskAlt, "Completed", "Finished and failed tasks. One-off tasks can be replayed from here."),
         GuideItem(Icons.Filled.Bookmark, "Your places", "Your own map places (Office, Barber...). Jump to one, start a task there or edit it."),
     )),
@@ -71,7 +71,7 @@ private val GUIDE = listOf(
         GuideItem(Icons.Filled.Close, "Skip", "Gives up on the task. It shows as TASK FAILED. Main missions can't be skipped."),
         GuideItem(Icons.Filled.Navigation, "Set destination", "Draws the route from you to the task on the map, with the distance left. From an alert it opens the app straight on the route."),
         GuideItem(Icons.Filled.AddLocationAlt, "Your places", "Long-press the map (or ADD MARKER) and pick Save a place here. Give it your own name (Office, Barber...); the icon is picked from the name and you choose the colour. Places show on the map as icons, with names when you zoom in. Tap one to route there, start a task there or edit it. LEGEND lists them all."),
-        GuideItem(Icons.Filled.Edit, "Edit", "The pencil on a task in the main Tasks list: change anything about the task, or delete it."),
+        GuideItem(Icons.Filled.Edit, "Edit", "Long-press a task in the list: change anything about the task, or delete it."),
     )),
     GuideSection("MAKING A TASK", listOf(
         GuideItem(Icons.Filled.Title, "Title and details",
