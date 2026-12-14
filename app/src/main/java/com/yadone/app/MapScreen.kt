@@ -1,4 +1,4 @@
-package com.yadone.app
+﻿package com.yadone.app
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -146,6 +146,7 @@ fun GameMap(
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLongPress)
     val move by rememberUpdatedState(onMove)
+    var ready by remember { mutableStateOf<MapLibreMap?>(null) }
     LaunchedEffect(view) {
         view.getMapAsync { map ->
             map.uiSettings.apply {
@@ -157,16 +158,34 @@ fun GameMap(
                 isTiltGesturesEnabled = true
             }
             map.cameraPosition = CameraPosition.Builder().target(HYDERABAD).zoom(12.0).build()
-            map.setStyle(Style.Builder().fromUri("asset://map_style.json")) { Route.install(map); Pois.install(view.context, map); styled(); move() }
+            map.setStyle(Style.Builder().fromUri(mapStyleUri())) { Route.install(map); Pois.install(view.context, map); styled(); move() }
             map.addOnCameraMoveListener { move() }
             map.addOnCameraIdleListener { move() }
             map.addOnMapClickListener { tap(it); true }
             map.addOnMapLongClickListener { long(it); true }
             onReady(map)
+            ready = map
+        }
+    }
+    // Day map 6 am to 5 pm, night map the rest; swap when the hour crosses over.
+    LaunchedEffect(ready) {
+        val map = ready ?: return@LaunchedEffect
+        var uri = mapStyleUri()
+        while (true) {
+            delay(60_000)
+            val next = mapStyleUri()
+            if (next != uri) {
+                uri = next
+                map.setStyle(Style.Builder().fromUri(next)) { Route.install(map); Pois.install(view.context, map); styled(); move() }
+            }
         }
     }
     AndroidView({ view }, modifier)
 }
+
+/** Daytime (6:00 to 16:59) uses the light map, otherwise the night map. */
+fun mapIsDay(): Boolean = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) in 6..16
+private fun mapStyleUri() = if (mapIsDay()) "asset://map_style_day.json" else "asset://map_style.json"
 
 /* ---------------- main screen ---------------- */
 
@@ -216,6 +235,7 @@ fun MapScreen(
     LaunchedEffect(guideRequest) { if (guideRequest > 0) guide = true }
     fun closeGuide() { guide = false; onGuideClosed() }
     var styleReady by remember { mutableStateOf(false) }
+    var styleGen by remember { mutableIntStateOf(0) } // bumps when the day/night map swaps in
     var waypointId by remember { mutableStateOf(Route.activeId(c)) }
     var routeM by remember { mutableStateOf<Double?>(null) }
     fun setWaypoint(id: Long?) { waypointId = id; Route.setActive(c, id) }
@@ -268,7 +288,7 @@ fun MapScreen(
 
     // ---- waypoint route: refetched when the target changes or you move ~60 m ----
     val meKey = me?.let { "%.4f,%.4f".format(it.latitude, it.longitude) }
-    LaunchedEffect(map, styleReady, wp?.id, wp?.lat, wp?.lng, meKey) {
+    LaunchedEffect(map, styleReady, styleGen, wp?.id, wp?.lat, wp?.lng, meKey) {
         val m = map ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         val l = me
@@ -334,7 +354,7 @@ fun MapScreen(
 
     // ---- Set destination from an alert ----
     val routeTo by Route.focus.collectAsState()
-    LaunchedEffect(routeTo, list, styleReady) {
+    LaunchedEffect(routeTo, list, styleReady, styleGen) {
         val id = routeTo ?: return@LaunchedEffect
         if (!styleReady) return@LaunchedEffect
         val r = list.find { it.id == id } ?: ReminderStore.get(c, id)?.also { extraWp = it }
@@ -415,7 +435,7 @@ fun MapScreen(
             onMove = { camTick++ },
             onTap = { ll -> if (dropMode) dropAt(ll) else if (selectedId != null) selectedId = null },
             onLongPress = { ll -> dropAt(ll) },
-            onStyled = { styleReady = true },
+            onStyled = { styleReady = true; styleGen++; map?.let { Route.set3d(it, tilted) } },
         )
 
         // ---- pins + me ----
