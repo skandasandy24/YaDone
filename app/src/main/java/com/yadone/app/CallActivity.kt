@@ -20,7 +20,13 @@ class CallActivity : ComponentActivity() {
             Intent(c, CallActivity::class.java)
                 .putExtra("id", id).putExtra("answer", answer)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+
+        /** The "Did you finish it?" check-in for a task. */
+        fun askIntent(c: Context, id: Long): Intent = intent(c, id, false).putExtra("ask", true)
     }
+
+    private var asking = false
+    private var picking by mutableStateOf(false)
 
     private var ringing by mutableStateOf(true)
     private var result by mutableStateOf<Boolean?>(null)
@@ -46,11 +52,17 @@ class CallActivity : ComponentActivity() {
             }
         }
 
-        if (intent.getBooleanExtra("answer", false)) silence()
+        asking = intent.getBooleanExtra("ask", false)
+        if (asking) ringing = false
+        else if (intent.getBooleanExtra("answer", false)) silence()
+        picking = intent.getBooleanExtra("pick", false)
 
+        DayNight.load(this)
         setContent {
-            AppTheme {
-                AlertScreen(reminder, ringing, onSilence = ::silence, onDone = { end(true) }, onSnooze = ::snooze, onSkip = { end(false) }, onGo = ::route)
+            AppTheme(darkBars = true) {
+                if (asking) CheckInScreen(reminder, onYes = { end(true) }, onNo = { end(false) })
+                else AlertScreen(reminder, ringing, onSilence = ::silence, onAskLater = ::askLater, onSnooze = ::snooze,
+                    onSkip = { end(false) }, onGo = ::route, picking = picking, onPicking = { picking = it })
                 result?.let { ok -> ResultBanner(ok, reminder.title, null) { finish() } }
             }
         }
@@ -59,6 +71,16 @@ class CallActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra("answer", false)) silence()
+        if (intent.getBooleanExtra("pick", false)) picking = true
+    }
+
+    /** Stop the alert and come back at the chosen time to ask whether it got done. */
+    private fun askLater(delayMs: Long) {
+        RingService.send(this, "hangup")
+        Scheduler.askIn(this, reminder.id, delayMs)
+        Toast.makeText(this, "Got it. I'll ask you at ${AskLater.label(System.currentTimeMillis() + delayMs)}", Toast.LENGTH_LONG).show()
+        result = null
+        finish()
     }
 
     /** Stops the sound but keeps the task up (and an ongoing notification) until it's dealt with. */
@@ -88,7 +110,9 @@ class CallActivity : ComponentActivity() {
 
     private fun end(ok: Boolean) {
         if (result != null) return
-        RingService.send(this, "hangup")
+        if (!asking) RingService.send(this, "hangup")
+        getSystemService(android.app.NotificationManager::class.java).cancel(RingService.askNid(reminder.id))
+        AskLater.clear(this, reminder.id)
         if (ok) Missions.complete(this, reminder.id) else Missions.fail(this, reminder.id)
         Sounds.sfx(this, if (ok) Sounds.PASS else Sounds.FAIL)
         result = ok
@@ -96,7 +120,7 @@ class CallActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (result == null && !ringing && isFinishing) RingService.send(this, "hangup")
+        if (result == null && !ringing && !asking && isFinishing) RingService.send(this, "hangup")
         super.onDestroy()
     }
 }

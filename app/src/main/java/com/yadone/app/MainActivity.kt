@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
         )
+        DayNight.load(this)
         CategoryStore.all(this)
         GiverStore.all(this)
         GiverStore.migrate(this)
@@ -391,7 +392,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircleIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onDone)
                     Spacer(Modifier.width(12.dp))
-                    Text(if (isNew) "NEW TASK" else "EDIT TASK", color = Color.White, fontSize = 28.sp, fontFamily = Cond,
+                    Text(if (isNew) "NEW TASK" else "EDIT TASK", color = Ui.Text, fontSize = 28.sp, fontFamily = Cond,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     if (!isNew) CircleIconButton(Icons.Filled.Delete, "Delete", {
                         Scheduler.cancel(c, r.id); ReminderStore.delete(c, r.id); onDone()
@@ -399,24 +400,24 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                 }
                 Spacer(Modifier.height(28.dp))
                 if (!r.usesTime) {
-                    Text("Alerts you on arrival at", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
-                    Text((r.placeName ?: "a place").uppercase(), color = Color.White, fontSize = 44.sp, lineHeight = 46.sp, fontFamily = Cond,
+                    Text("Alerts you on arrival at", color = Ui.Text.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
+                    Text((r.placeName ?: "a place").uppercase(), color = Ui.Text, fontSize = 44.sp, lineHeight = 46.sp, fontFamily = Cond,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
                 } else {
-                Text("Alert at", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
+                Text("Alert at", color = Ui.Text.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
                 AnimatedContent(
                     targetState = LocalTime.of(r.hour, r.minute).format(timeFmt),
                     transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
                     label = "heroTime"
                 ) { t ->
                     Text(
-                        t, color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Bold,
+                        t, color = Ui.Text, fontSize = 72.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.bouncyClick(RoundedCornerShape(12.dp), pressed = 0.96f) { showTime = true }.padding(horizontal = 4.dp),
                         fontFamily = Cond
                     )
                 }
                 if (r.repeat == Repeat.NONE) {
-                    Text(r.date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), color = Color.White.copy(alpha = 0.8f),
+                    Text(r.date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), color = Ui.Text.copy(alpha = 0.8f),
                         fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -440,14 +441,14 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                         Modifier.height(34.dp).bouncyClick(RoundedCornerShape(8.dp)) { showTime = true }.background(Ui.Ink.copy(alpha = 0.7f))
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
-                    ) { Text("Change time", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                    ) { Text("Change time", color = Ui.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 }
                 }
             }
         }
 
         // White sheet
-        Box(Modifier.fillMaxWidth().background(Color(0xFF2A3280))) {
+        Box(Modifier.fillMaxWidth().background(Ui.HeroEnd)) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Ui.Sheet)
                     .padding(horizontal = 20.dp, vertical = 22.dp),
@@ -515,7 +516,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                         GiverBadge(r.giverLabel, r.giverInitials, r.giverColor, size = 40)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(r.giverLabel, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            Text(r.giverLabel, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ui.Text,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (r.isMine) "My own task" else "Gave you this task", fontSize = 13.sp, color = Ui.Muted)
                         }

@@ -40,28 +40,62 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Night-map palette: navy ground, blue blocks, lavender water, hot-pink accent, gold for urgent. */
+/** Two looks: night (navy ground, blue blocks, lavender water) and day (light gray, slate-blue, teal).
+ *  Every colour reads [DayNight.day], so screens recolour by themselves when the look changes. */
 object Ui {
-    val Ink = Color(0xFF0E1236)
-    val Navy = Color(0xFF1B2152)
-    val Blue = Color(0xFF4565C4)
-    val Sky = Color(0xFF7598EF)
-    val Violet = Color(0xFF6F69E4)
+    private fun dn(day: Long, night: Long) = Color(if (DayNight.day) day else night)
+
+    val Ink get() = dn(0xFFC4C9D2, 0xFF0E1236)
+    val Navy get() = dn(0xFFD6DAE2, 0xFF1B2152)
+    val Blue get() = dn(0xFF4A64A8, 0xFF4565C4)
+    val Sky get() = dn(0xFF5A78C8, 0xFF7598EF)
+    val Violet get() = dn(0xFF5B55C9, 0xFF6F69E4)
     /** The accent used for every selected thing, main buttons and the card's top line. */
-    val Purple = Color(0xFFFF4F9A)
-    val Pink = Purple
-    val Gold = Color(0xFFF6C945)
-    val Green = Color(0xFF4FE0A6)
-    val Red = Color(0xFFFF5A5A)
-    val Sheet = Color(0xFF161A42)
-    val Panel = Color(0xE6161A40)
-    val Text = Color(0xFFF3F4FF)
-    val Muted = Color(0xFFA9ACD6)
-    val Tile = Color(0xFF242A62)
-    val Line = Color(0x38FFFFFF)
-    val SearchBg = Color(0xFF1A1B22)
-    val Good = Green
-    val Warn = Color(0xFF3A2A12)
+    val Purple get() = dn(0xFFF0397F, 0xFFFF4F9A)
+    val Pink get() = Purple
+    val Gold get() = dn(0xFFE9B21C, 0xFFF6C945)
+    val Green get() = dn(0xFF119A66, 0xFF4FE0A6)
+    val Red get() = dn(0xFFDC3E3E, 0xFFFF5A5A)
+    val Sheet get() = dn(0xFFEEF0F4, 0xFF161A42)
+    val Panel get() = dn(0xEAF2F3F6, 0xE6161A40)
+    val Text get() = dn(0xFF1B2236, 0xFFF3F4FF)
+    val Muted get() = dn(0xFF5B6480, 0xFFA9ACD6)
+    val Tile get() = dn(0xFFDDE1E9, 0xFF242A62)
+    val Line get() = dn(0x381B2236, 0x38FFFFFF)
+    val SearchBg get() = dn(0xFFE3E6EC, 0xFF1A1B22)
+    val Good get() = Green
+    /** Gold for words: deeper by day so it reads on light grey. */
+    val GoldText get() = dn(0xFFA87800, 0xFFF6C945)
+    /** Rim of icon tiles and character badges: black by day, a lighter tint of their own colour at night. */
+    fun rim(color: Color): Color = if (DayNight.day) Color.Black else androidx.compose.ui.graphics.lerp(color, Color.White, 0.45f)
+    /** Plain white rim at night, black by day. */
+    val RimW get() = if (DayNight.day) Color.Black else Color.White
+    val Warn get() = dn(0xFFFFEFC8, 0xFF3A2A12)
+
+    /** Full-screen ground behind the tasks panel. */
+    val Screen get() = dn(0xFFC3C8D1, 0xFF121430)
+    /** The tasks panel and floating buttons on the map. */
+    val Panel2 get() = dn(0xF5F4F5F8, 0xF01D1F35)
+    /** Cards and boxes inside panels. */
+    val Card get() = dn(0xFFF8F9FB, 0xFF141630)
+    /** Off chips and dimmed fills. */
+    val Chip get() = dn(0xFFD3D8E1, 0xFF2A2D4A)
+    /** Lower end of the header gradient. */
+    val HeroEnd get() = dn(0xFFB7C2DA, 0xFF2A3280)
+    /** Body copy, a little softer than Text. */
+    val Body get() = dn(0xFF3A4258, 0xFFC9CBEB)
+    /** Thin lines and faint fills: white at night, ink by day. */
+    fun hair(alpha: Int) = (if (DayNight.day) Color(0xFF1B2236) else Color.White).copy(alpha = alpha / 255f)
+
+    /** Selected things are a light plate at night and a dark plate by day. */
+    val SelBg get() = dn(0xFF1B2236, 0xFFFFFFFF)
+    val OnSel get() = dn(0xFFFFFFFF, 0xFF15172A)
+    val OnSelMuted get() = dn(0xFFB8BED0, 0xFF555A8A)
+    val OnSelGreen get() = dn(0xFF4FE0A6, 0xFF1E8F5E)
+    val selBrush: Brush get() = Brush.linearGradient(
+        if (DayNight.day) listOf(Color(0xFF2E3854), Color(0xFF1B2236)) else listOf(Color.White, Color(0xFFC9CAD6)))
+    val selBrushH: Brush get() = Brush.horizontalGradient(
+        if (DayNight.day) listOf(Color(0xFF2E3854), Color(0xFF1B2236)) else listOf(Color.White, Color(0xFFD4D5E0)))
 }
 
 private fun inter(w: Int) = Font(R.font.inter, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
@@ -93,7 +127,7 @@ private fun Typography.withFont(f: FontFamily) = Typography(
     labelSmall = labelSmall.copy(fontFamily = f),
 )
 
-private val scheme = darkColorScheme(
+private fun scheme(day: Boolean) = (if (day) lightColorScheme() else darkColorScheme()).copy(
     primary = Ui.Purple, onPrimary = Color.White,
     primaryContainer = Ui.Tile, onPrimaryContainer = Ui.Text,
     secondary = Ui.Blue, onSecondary = Color.White,
@@ -104,17 +138,27 @@ private val scheme = darkColorScheme(
     surfaceVariant = Ui.Tile, onSurfaceVariant = Ui.Muted,
     surfaceContainerHigh = Ui.Sheet, surfaceContainerHighest = Ui.Tile, surfaceContainer = Ui.Sheet,
     surfaceContainerLow = Ui.Sheet, surfaceContainerLowest = Ui.Ink,
-    outline = Color(0xFF5A5F9E), outlineVariant = Ui.Line,
+    outline = if (day) Color(0xFF8A92AA) else Color(0xFF5A5F9E), outlineVariant = Ui.Line,
 )
 
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = Typography().withFont(Body), content = content)
+fun AppTheme(darkBars: Boolean = false, content: @Composable () -> Unit) {
+    // keep the look in step with the clock (6 am day, 5 pm night)
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { DayNight.tick(); kotlinx.coroutines.delay(30_000) } }
+    // status bar icons: dark on the light look, white on the night look
+    val view = LocalView.current
+    val lightBars = DayNight.day && !darkBars
+    androidx.compose.runtime.SideEffect {
+        (view.context as? android.app.Activity)?.window?.let { w ->
+            androidx.core.view.WindowCompat.getInsetsController(w, view).isAppearanceLightStatusBars = lightBars
+        }
+    }
+    MaterialTheme(colorScheme = scheme(DayNight.day), typography = Typography().withFont(Body), content = content)
 }
 
 /** The glowing header: dark navy into electric blue, a soft white bloom and a violet haze. */
 val heroBrush: Brush
-    get() = Brush.verticalGradient(0f to Ui.Ink, 0.6f to Ui.Navy, 1f to Color(0xFF2A3280))
+    get() = Brush.verticalGradient(0f to Ui.Ink, 0.6f to Ui.Navy, 1f to Ui.HeroEnd)
 
 @Composable
 fun HeroBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -159,7 +203,7 @@ fun Modifier.bouncyClick(
     return this
         .pressScale(source, pressed)
         .clip(shape)
-        .clickable(interactionSource = source, indication = ripple(color = Color.White)) {
+        .clickable(interactionSource = source, indication = ripple(color = Ui.Text)) {
             view.tick(strong); onClick()
         }
 }
@@ -240,7 +284,7 @@ fun SheetField(
 fun CircleIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, light: Boolean = true) {
     Box(
         Modifier.size(42.dp).bouncyClick(CircleShape, pressed = 0.85f, onClick = onClick)
-            .background(if (light) Color.White.copy(alpha = 0.12f) else Ui.Tile),
+            .background(if (light) Ui.hair(0x1F) else Ui.Tile),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, desc, tint = if (light) Color.White else Ui.Text, modifier = Modifier.size(20.dp)) }
+    ) { Icon(icon, desc, tint = Ui.Text, modifier = Modifier.size(20.dp)) }
 }

@@ -107,7 +107,10 @@ fun Reminder.timeLabel(): String {
     }
 }
 
-private val outline = Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 3f), 6f)
+/** Text on the map: white with a dark outline at night, dark ink with a white halo by day. */
+private val outline get() = if (DayNight.day) Shadow(Color(0xE6FFFFFF), androidx.compose.ui.geometry.Offset(0f, 0f), 8f)
+    else Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 3f), 6f)
+private val OnMap get() = if (DayNight.day) Color(0xFF1B2236) else Color.White
 
 /* ---------------- the map ---------------- */
 
@@ -167,25 +170,21 @@ fun GameMap(
             ready = map
         }
     }
-    // Day map 6 am to 5 pm, night map the rest; swap when the hour crosses over.
-    LaunchedEffect(ready) {
+    // Day map by day, night map at night: follows the app-wide look.
+    val day = DayNight.day
+    var applied by remember { mutableStateOf(mapStyleUri()) }
+    LaunchedEffect(ready, day) {
         val map = ready ?: return@LaunchedEffect
-        var uri = mapStyleUri()
-        while (true) {
-            delay(60_000)
-            val next = mapStyleUri()
-            if (next != uri) {
-                uri = next
-                map.setStyle(Style.Builder().fromUri(next)) { Route.install(map); Pois.install(view.context, map); styled(); move() }
-            }
+        val next = mapStyleUri()
+        if (next != applied) {
+            applied = next
+            map.setStyle(Style.Builder().fromUri(next)) { Route.install(map); Pois.install(view.context, map); styled(); move() }
         }
     }
     AndroidView({ view }, modifier)
 }
 
-/** Daytime (6:00 to 16:59) uses the light map, otherwise the night map. */
-fun mapIsDay(): Boolean = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) in 6..16
-private fun mapStyleUri() = if (mapIsDay()) "asset://map_style_day.json" else "asset://map_style.json"
+private fun mapStyleUri() = if (DayNight.day) "asset://map_style_day.json" else "asset://map_style.json"
 
 /* ---------------- main screen ---------------- */
 
@@ -484,9 +483,9 @@ fun MapScreen(
                     .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(Icons.AutoMirrored.Filled.MenuBook, null, tint = Ui.Text, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("TASKS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
+                Text("TASKS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ui.Text)
             }
             Row(
                 Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.92f) { spotsOpen = true; Sounds.sfx(c, Sounds.POP) }
@@ -494,9 +493,9 @@ fun MapScreen(
                     .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Storefront, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Icon(Icons.Filled.Storefront, null, tint = Ui.Text, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("SPOTS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
+                Text("SPOTS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ui.Text)
             }
           }
         }
@@ -519,7 +518,7 @@ fun MapScreen(
                         verticalAlignment = Alignment.CenterVertically) {
                         BasicText(
                             when (pane) { Pane.LIST -> when (who) { null -> "Tasks"; 0L -> "Me"; else -> givers.find { it.id == who }?.name ?: "Tasks" }; Pane.COMPLETED -> "Completed"; Pane.PLACES -> "Your places" }.uppercase(),
-                            style = TextStyle(fontFamily = Cond, fontWeight = FontWeight.Bold, color = Color.White),
+                            style = TextStyle(fontFamily = Cond, fontWeight = FontWeight.Bold, color = Ui.Text),
                             maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 38.sp),
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
@@ -634,18 +633,18 @@ fun MapScreen(
             lastWp?.let { w ->
                 val d = routeM?.toFloat() ?: me?.let { Geo.distanceM(it.latitude, it.longitude, w.lat!!, w.lng!!) }
                 Row(
-                    Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.95f) { select(w) }.background(Color(0xE6141630))
+                    Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.95f) { select(w) }.background(Ui.Card.copy(alpha = 0.92f))
                         .border(1.dp, Ui.Pink, RoundedCornerShape(3.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Filled.Place, null, tint = Ui.Pink, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(w.title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Color.White,
+                    Text(w.title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ui.Text,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
                     if (d != null) Text("  " + Geo.distanceLabel(d), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ui.Pink)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.size(28.dp).bouncyClick(CircleShape, pressed = 0.85f) { setWaypoint(null) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Close, "Clear waypoint", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Close, "Clear waypoint", tint = Ui.Text, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -654,7 +653,7 @@ fun MapScreen(
         // ---- drop-a-marker tip ----
         AnimatedVisibility(dropMode, enter = fadeIn() + slideInVertically { -it }, exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 204.dp, start = 16.dp, end = 16.dp)) {
-            Text("TAP THE MAP TO DROP A MARKER", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White,
+            Text("TAP THE MAP TO DROP A MARKER", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ui.Text,
                 modifier = Modifier.background(Ui.Panel).border(0.dp, Color.Transparent).padding(horizontal = 16.dp, vertical = 8.dp))
         }
 
@@ -702,9 +701,9 @@ fun MapScreen(
 
 /* ---------------- pieces ---------------- */
 
-private val PanelBg = Color(0xF01D1F35)
-private val TasksBg = Color(0xFF121430)
-private val Lavender = Color(0xFFB48CF2)
+private val PanelBg get() = Ui.Panel2
+private val TasksBg get() = Ui.Screen
+private val Lavender get() = if (DayNight.day) Color(0xFF8A63D2) else Color(0xFFB48CF2)
 
 @Composable
 private fun Rail(
@@ -731,7 +730,7 @@ private fun Rail(
         val upd by Updater.state.collectAsState()
         val pending = upd is Updater.State.Available || upd is Updater.State.Ready
         RailIcon(Icons.Filled.Settings, if (pending) "App: update ready" else "App", selected = false, bar = null, diamond = pending,
-            tint = if (pending) Ui.Pink else Color.White, onClick = onApp)
+            tint = if (pending) Ui.Pink else Ui.Text, onClick = onApp)
         RailIcon(Icons.Filled.Info, "User guide", selected = false, bar = null, diamond = false, onClick = onInfo)
         RailIcon(if (music) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, if (music) "Sound on" else "Sound off",
             selected = false, bar = null, diamond = false, onClick = onMusic)
@@ -748,13 +747,13 @@ private fun RailBadge(text: String, color: Long, desc: String, selected: Boolean
         Box(
             Modifier.align(Alignment.Center).size(42.dp).clip(RoundedCornerShape(3.dp))
                 .combinedClickable(onLongClick = onLong, onClickLabel = desc, onClick = onClick)
-                .then(if (selected) Modifier.background(Brush.linearGradient(listOf(Color.White, Color(0xFFC9CAD6)))) else Modifier),
+                .then(if (selected) Modifier.background(Ui.selBrush) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             val base = Color(color)
-            val fill = androidx.compose.ui.graphics.lerp(base, Color(0xFF2A2D4A), 0.62f * dim)
+            val fill = androidx.compose.ui.graphics.lerp(base, Ui.Chip, 0.62f * dim)
             Box(Modifier.size(33.dp).background(fill, CircleShape)
-                .border(2.dp, if (selected) Color(0xFF15172A) else androidx.compose.ui.graphics.lerp(fill, Color.White, 0.45f), CircleShape),
+                .border(2.dp, if (selected) Ui.OnSel else if (DayNight.day) Color.Black else androidx.compose.ui.graphics.lerp(fill, Color.White, 0.45f), CircleShape),
                 contentAlignment = Alignment.Center) {
                 Text(text, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                     color = androidx.compose.ui.graphics.lerp(Color(0xFF15172A), Color(0xFF8C8FB0), dim), maxLines = 1)
@@ -770,7 +769,7 @@ private fun RailBadge(text: String, color: Long, desc: String, selected: Boolean
 @Composable
 private fun RailIcon(
     icon: ImageVector, desc: String, selected: Boolean, bar: Color?, diamond: Boolean,
-    tint: Color = Color.White, dashed: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit,
+    tint: Color = Ui.Text, dashed: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val barH by animateDpAsState(if (bar != null) 40.dp else 0.dp, spring(dampingRatio = 0.6f), label = "bar")
     Box(Modifier.size(width = 60.dp, height = 52.dp)) {
@@ -781,14 +780,14 @@ private fun RailIcon(
                     if (onLong != null) Modifier.clip(RoundedCornerShape(3.dp)).combinedClickable(onLongClick = onLong, onClick = onClick)
                     else Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.86f, onClick = onClick)
                 )
-                .then(if (dashed) Modifier.border(1.5.dp, Color(0x66FFFFFF), RoundedCornerShape(3.dp)) else Modifier)
+                .then(if (dashed) Modifier.border(1.5.dp, Ui.hair(0x66), RoundedCornerShape(3.dp)) else Modifier)
                 .then(
-                    if (selected) Modifier.background(Brush.linearGradient(listOf(Color.White, Color(0xFFC9CAD6))), RoundedCornerShape(3.dp))
+                    if (selected) Modifier.background(Ui.selBrush, RoundedCornerShape(3.dp))
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, desc, tint = if (selected) Color(0xFF15172A) else if (dashed) Color(0xAAFFFFFF) else tint, modifier = Modifier.size(25.dp))
+            Icon(icon, desc, tint = if (selected) Ui.OnSel else if (dashed) Ui.hair(0xAA) else tint, modifier = Modifier.size(25.dp))
         }
         if (diamond) Box(
             Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 3.dp).size(11.dp).rotate(45f)
@@ -819,7 +818,7 @@ fun Badge(r: Reminder, size: Int = 28, ownIcon: Boolean = false) {
 @Composable
 fun TaskIcon(icon: ImageVector, color: Color, size: Int = 28, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape((size * 0.26f).dp)
-    val rim = androidx.compose.ui.graphics.lerp(color, Color.White, 0.45f)
+    val rim = Ui.rim(color)
     Box(
         modifier.size(size.dp)
             .shadow((size * 0.22f).dp, shape, ambientColor = color, spotColor = color)
@@ -889,7 +888,7 @@ private fun TaskList(
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(1.dp).background(Color(0x33FFFFFF)))
+        Box(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(1.dp).background(Ui.hair(0x33)))
         ArrowRow(Icons.Filled.Add, if (who == null || who == 0L) "New task" else "New task from ${whoName ?: "them"}", accent = true) { onNew(null) }
         ArrowRow(Icons.Filled.TaskAlt, "Completed  ($doneCount)", onClick = onCompleted)
         ArrowRow(Icons.Filled.Place, "Your places", onClick = onPlaces)
@@ -908,7 +907,7 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
     ) {
         Icon(cat?.icon() ?: Icons.AutoMirrored.Filled.Notes, null, tint = cat?.color() ?: Ui.Muted, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text((cat?.label ?: "Other").uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 23.sp, color = Color.White,
+        Text((cat?.label ?: "Other").uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 23.sp, color = Ui.Text,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Text("  $count", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ui.Muted)
         Icon(Icons.Filled.KeyboardArrowDown, if (folded) "Open" else "Fold", tint = Ui.Muted, modifier = Modifier.size(22.dp).rotate(turn))
@@ -922,12 +921,12 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
 @Composable
 private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
-    val fg = if (sel) Color(0xFF15172A) else Color.White
+    val fg = if (sel) Ui.OnSel else Ui.Text
     val doneToday = r.isDone && r.repeat != Repeat.NONE
     Column(Modifier.fillMaxWidth().alpha(if (doneToday && !sel) 0.55f else 1f)) {
         Row(
             Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(3.dp), pressed = 0.97f, onClick = onClick)
-                .then(if (sel) Modifier.background(Brush.horizontalGradient(listOf(Color.White, Color(0xFFD4D5E0))), RoundedCornerShape(3.dp)) else Modifier)
+                .then(if (sel) Modifier.background(Ui.selBrushH, RoundedCornerShape(3.dp)) else Modifier)
                 .padding(start = 6.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -937,7 +936,7 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
             val showDesc = ownIcon && r.message.isNotBlank()
             Column(Modifier.weight(1f)) {
                 if (doneToday) Text("COMPLETED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 14.sp,
-                    letterSpacing = 0.6.sp, color = if (sel) Color(0xFF1E8F5E) else Ui.Green)
+                    letterSpacing = 0.6.sp, color = if (sel) Ui.OnSelGreen else Ui.Green)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (r.urgent) {
                         Box(Modifier.size(9.dp).rotate(45f).background(Ui.Gold))
@@ -947,17 +946,17 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
                         softWrap = false, modifier = Modifier.weight(1f, fill = false))
                     if (r.message.isNotBlank() && !showDesc) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Filled.Notes, "Has a description", tint = if (sel) Color(0xFF555A8A) else Ui.Muted, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.Notes, "Has a description", tint = if (sel) Ui.OnSelMuted else Ui.Muted, modifier = Modifier.size(16.dp))
                     }
                     // tiny weight: the title gets nearly all the free space, this only pushes the tags to the right
                     Spacer(Modifier.weight(0.001f))
                     if (overdue) Text(" LATE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui.Red)
                 }
-                if (showDesc) Text(r.message, fontSize = 14.sp, lineHeight = 18.sp, color = if (sel) Color(0xFF4A4F7A) else Ui.Muted,
+                if (showDesc) Text(r.message, fontSize = 14.sp, lineHeight = 18.sp, color = if (sel) Ui.OnSelMuted else Ui.Muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
             }
         }
-        Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(if (sel) Color.Transparent else Color(0x2EFFFFFF)))
+        Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(if (sel) Color.Transparent else Ui.hair(0x2E)))
     }
 }
 
@@ -965,12 +964,12 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
 private fun ArrowRow(icon: ImageVector, text: String, accent: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(2.dp), pressed = 0.97f, onClick = onClick)) {
         Row(Modifier.padding(start = 6.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (accent) Ui.Pink else Color.White, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = if (accent) Ui.Pink else Ui.Text, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
-            Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (accent) Ui.Pink else Color.White, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White)
+            Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (accent) Ui.Pink else Ui.Text, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Ui.Text)
         }
-        Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(Color(0x2EFFFFFF)))
+        Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(Ui.hair(0x2E)))
     }
 }
 
@@ -978,7 +977,7 @@ private fun ArrowRow(icon: ImageVector, text: String, accent: Boolean = false, o
 private fun PaneHeader(title: String, onBack: () -> Unit) {
     Row(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).bouncyClick(CircleShape, onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White)
+            Icon(Icons.Filled.ArrowBack, "Back", tint = Ui.Text)
         }
         Text("BACK", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ui.Muted)
     }
@@ -996,7 +995,7 @@ private fun CompletedList(list: List<Reminder>, onBack: () -> Unit, onReopen: (R
                     Badge(r)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(r.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (r.isFailed) "FAILED" else "PASSED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             color = if (r.isFailed) Ui.Red else Ui.Green)
                     }
@@ -1024,16 +1023,16 @@ private fun PlacesList(
             Column {
                 Row(Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(2.dp), pressed = 0.97f) { onGo(p) }
                     .padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).background(Color(p.color), RoundedCornerShape(8.dp)).border(1.5.dp, Color.White, RoundedCornerShape(8.dp)),
+                    Box(Modifier.size(34.dp).background(Color(p.color), RoundedCornerShape(8.dp)).border(1.5.dp, Ui.RimW, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center) { Icon(p.iconVec(), null, tint = Color.White, modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (me != null) Text(Geo.distanceLabel(Geo.distanceM(me.latitude, me.longitude, p.lat, p.lng)) + " away",
                             fontSize = 13.sp, color = Ui.Muted)
                     }
                     Box(Modifier.size(40.dp).bouncyClick(CircleShape) { onNewHere(p) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.AddTask, "New task here", tint = Color.White)
+                        Icon(Icons.Filled.AddTask, "New task here", tint = Ui.Text)
                     }
                     Box(Modifier.size(40.dp).bouncyClick(CircleShape) { onEdit(p) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.Edit, "Edit place", tint = Ui.Muted)
@@ -1065,14 +1064,14 @@ private fun PlaceBlip(p: SavedPlaces.P, label: Boolean, modifier: Modifier, ring
             Box(
                 Modifier.size(30.dp).bouncyClick(RoundedCornerShape(8.dp), pressed = 0.85f, onClick = onClick)
                     .shadow(4.dp, RoundedCornerShape(8.dp)).background(Color(p.color), RoundedCornerShape(8.dp))
-                    .border(1.5.dp, Color.White, RoundedCornerShape(8.dp)),
+                    .border(1.5.dp, Ui.RimW, RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) { Icon(p.iconVec(), p.name, tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         if (ring != null) Spacer(Modifier.height(6.dp))
-        if (dist != null) Text(dist, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White,
+        if (dist != null) Text(dist, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = OnMap,
             style = TextStyle(shadow = outline), softWrap = false)
-        if (label || ring != null) Text(p.name.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White,
+        if (label || ring != null) Text(p.name.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = OnMap,
             style = TextStyle(shadow = outline), maxLines = 1, softWrap = false, modifier = Modifier.widthIn(max = 140.dp),
             overflow = TextOverflow.Ellipsis)
     }
@@ -1081,27 +1080,30 @@ private fun PlaceBlip(p: SavedPlaces.P, label: Boolean, modifier: Modifier, ring
 @Composable
 fun Counters(k: Missions.Counts, modifier: Modifier = Modifier, inRow: Boolean = false) {
     val rows = @Composable {
-        CounterRow(k.done, "done", Icons.Filled.Check, Ui.Green)
-        CounterRow(k.left, "left", Icons.Filled.Flag, Ui.Pink)
-        if (k.overdue > 0) CounterRow(k.overdue, "late", Icons.Filled.PriorityHigh, Ui.Gold)
+        CounterRow(k.done, "done", Icons.Filled.Check, Ui.Green, inRow)
+        CounterRow(k.left, "left", Icons.Filled.Flag, Ui.Pink, inRow)
+        if (k.overdue > 0) CounterRow(k.overdue, "late", Icons.Filled.PriorityHigh, Ui.Gold, inRow)
     }
     if (inRow) Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { rows() }
     else Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) { rows() }
 }
 
 @Composable
-private fun CounterRow(n: Int, label: String, icon: ImageVector, color: Color) {
+private fun CounterRow(n: Int, label: String, icon: ImageVector, color: Color, onPanel: Boolean = false) {
+    // on the panel by day: dark ink without the outline; on the map: white with a dark outline
+    val plain = onPanel && DayNight.day
+    val fg = if (plain) Ui.Text else OnMap
     Row(verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(n, transitionSpec = {
             (slideInVertically { -it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
         }, label = "cnt") { v ->
-            Text("$v", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Color.White,
-                style = TextStyle(shadow = outline))
+            Text("$v", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = fg,
+                style = TextStyle(shadow = if (plain) null else outline))
         }
-        Text(" ${label.uppercase()}", fontFamily = Cond, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White.copy(alpha = 0.85f),
-            style = TextStyle(shadow = outline))
+        Text(" ${label.uppercase()}", fontFamily = Cond, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = fg.copy(alpha = 0.85f),
+            style = TextStyle(shadow = if (plain) null else outline))
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(26.dp).clip(CircleShape).border(2.dp, color, CircleShape).background(Color(0x66000000)),
+        Box(Modifier.size(26.dp).clip(CircleShape).border(2.dp, color, CircleShape).background(if (plain) Color.Transparent else if (DayNight.day) Color(0x99FFFFFF) else Color(0x66000000)),
             contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
         }
@@ -1111,16 +1113,18 @@ private fun CounterRow(n: Int, label: String, icon: ImageVector, color: Color) {
 /** Controller-style hint: CAPS label then a round glyph, tappable. */
 @Composable
 fun Hint(text: String, icon: ImageVector, light: Boolean = true, onClick: () -> Unit) {
+    val onMap = light
+    @Suppress("NAME_SHADOWING") val light = light && !DayNight.day
     Row(
         Modifier.bouncyClick(RoundedCornerShape(50), pressed = 0.9f, onClick = onClick).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 21.sp,
-            color = if (light) Color.White else Ui.Ink, style = TextStyle(shadow = if (light) outline else null))
+            color = if (light) Color.White else Ui.Text, style = TextStyle(shadow = if (light || onMap) outline else null))
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(30.dp).clip(CircleShape).border(2.dp, if (light) Color.White else Ui.Ink, CircleShape)
-            .background(Color(0x55000000)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(17.dp))
+        Box(Modifier.size(30.dp).clip(CircleShape).border(2.dp, if (light) Color.White else Ui.Text, CircleShape)
+            .background(if (light) Color(0x55000000) else Ui.hair(0x26)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (light) Color.White else Ui.Text, modifier = Modifier.size(17.dp))
         }
     }
 }
@@ -1138,14 +1142,14 @@ private fun TaskPin(r: Reminder, sel: Boolean, waypoint: Boolean, me: Location?,
                 Box(
                     Modifier.size(40.dp).bouncyClick(RoundedCornerShape(10.dp), pressed = 0.85f, onClick = onClick)
                         .shadow(6.dp, RoundedCornerShape(10.dp)).background(col, RoundedCornerShape(10.dp))
-                        .border(2.dp, Color.White, RoundedCornerShape(10.dp)),
+                        .border(2.dp, Ui.RimW, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) { Icon(if (r.hasCat) r.cat.icon() else Icons.Filled.Place, r.title, tint = Color.White, modifier = Modifier.size(24.dp)) }
             }
             Box(Modifier.size(10.dp).offset(y = (-6).dp).rotate(45f).background(Color.White))
             if ((sel || waypoint) && me != null) {
                 Text(Geo.distanceLabel(Geo.distanceM(me.latitude, me.longitude, r.lat!!, r.lng!!)), fontFamily = Cond,
-                    fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White, style = TextStyle(shadow = outline),
+                    fontWeight = FontWeight.Bold, fontSize = 18.sp, color = OnMap, style = TextStyle(shadow = outline),
                     softWrap = false, modifier = Modifier.wrapContentWidth(unbounded = true))
             }
         }
@@ -1165,15 +1169,18 @@ private fun MePuck(l: Location, mapBearing: Float, modifier: Modifier) {
 fun TaskCard(
     r: Reminder, me: Location?, onDone: () -> Unit, onSkip: () -> Unit, onSnooze: () -> Unit,
     onEdit: (() -> Unit)?, onGo: () -> Unit,
+    /** Set on the alert: instead of Done, choose when to be asked whether it got done. */
+    onAskLater: (() -> Unit)? = null,
 ) {
+    val askAt = AskLater.get(LocalContext.current, r.id)
     val photo = remember(r.photo) { Photos.load(r.photo)?.asImageBitmap() }
     Column(
-        Modifier.fillMaxWidth().widthIn(max = 560.dp).shadow(16.dp).background(Color(0xFF141630))
+        Modifier.fillMaxWidth().widthIn(max = 560.dp).shadow(16.dp).background(Ui.Card)
     ) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(Ui.Pink))
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).background(Color(r.giverColor)).border(2.dp, Color(0xFFFFD0E4)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).background(Color(r.giverColor)).border(2.dp, if (DayNight.day) Color.Black else Color(0xFFFFD0E4)), contentAlignment = Alignment.Center) {
                     if (photo != null) Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Text(r.giverInitials, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Color(0xFF15172A))
                 }
@@ -1181,10 +1188,10 @@ fun TaskCard(
                 Column(Modifier.weight(1f)) {
                     if (r.urgent) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
                         Box(Modifier.size(9.dp).rotate(45f).background(Ui.Gold))
-                        Text("  MAIN MISSION", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ui.Gold)
+                        Text("  MAIN MISSION", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ui.GoldText)
                     }
                     Text(r.title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 30.sp,
-                        color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        color = Ui.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val sub = listOfNotNull(
                         r.timeLabel().takeIf { r.usesTime },
                         r.placeName,
@@ -1200,21 +1207,41 @@ fun TaskCard(
                 Spacer(Modifier.height(10.dp))
                 Column(Modifier.fillMaxWidth().animateContentSize().then(
                     if (long || open) Modifier.clickable(interactionSource = null, indication = null) { open = !open } else Modifier)) {
-                    Text(r.message, color = Color.White, fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold,
+                    Text(r.message, color = Ui.Text, fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = if (open) 40 else 4, overflow = TextOverflow.Ellipsis,
                         onTextLayout = { if (!open) long = it.hasVisualOverflow })
                     if (long || open) Text(if (open) "SHOW LESS" else "READ MORE", fontFamily = Cond, fontWeight = FontWeight.Bold,
                         fontSize = 16.sp, color = Ui.Pink, modifier = Modifier.padding(top = 4.dp))
                 }
             }
+            if (askAt != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Schedule, null, tint = Ui.Pink, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("I'LL ASK IF YOU FINISHED IT AT ${AskLater.label(askAt).uppercase()}",
+                        fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Pink, letterSpacing = 0.4.sp)
+                }
+            }
+            // Place tasks finish by themselves when you reach the area, so they have no Done button.
+            if (r.usesPlace) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Place, null, tint = Ui.Green, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("COMPLETES WHEN YOU'RE WITHIN ${if (r.radiusM < 1000) "${r.radiusM} m" else "1 km"}",
+                        fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Green, letterSpacing = 0.4.sp)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Hint("Done", Icons.Filled.Check, onClick = onDone)
-                if (r.usesTime) Hint("Snooze", Icons.Filled.Snooze, onClick = onSnooze)
-                if (!r.urgent) Hint("Skip", Icons.Filled.Close, onClick = onSkip)
-                if (r.hasPlace) Hint("Set destination", Icons.Filled.Navigation, onClick = onGo)
-                if (onEdit != null) Hint("Edit", Icons.Filled.Edit, onClick = onEdit)
+                if (onAskLater != null) Hint("Ask me later", Icons.Filled.Schedule, light = !DayNight.day, onClick = onAskLater)
+                else if (!r.usesPlace) Hint("Done", Icons.Filled.Check, light = !DayNight.day, onClick = onDone)
+                if (r.usesTime) Hint("Snooze", Icons.Filled.Snooze, light = !DayNight.day, onClick = onSnooze)
+                if (!r.urgent) Hint("Skip", Icons.Filled.Close, light = !DayNight.day, onClick = onSkip)
+                if (r.hasPlace) Hint("Set destination", Icons.Filled.Navigation, light = !DayNight.day, onClick = onGo)
+                if (onEdit != null) Hint("Edit", Icons.Filled.Edit, light = !DayNight.day, onClick = onEdit)
             }
         }
     }
@@ -1284,7 +1311,7 @@ private fun SetupNag(onOpen: () -> Unit) {
     ) {
         Box(Modifier.size(10.dp).rotate(45f).background(Ui.Gold))
         Spacer(Modifier.width(10.dp))
-        Text("$missing setting${if (missing > 1) "s" else ""} could stop alerts. Tap to fix.", color = Color.White, fontSize = 14.sp,
+        Text("$missing setting${if (missing > 1) "s" else ""} could stop alerts. Tap to fix.", color = Ui.Text, fontSize = 14.sp,
             fontWeight = FontWeight.Bold)
     }
 }

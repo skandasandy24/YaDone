@@ -107,7 +107,7 @@ private val GUIDE = listOf(
 @Composable
 fun UserGuide(onClose: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(Color(0xF5101228))
+        Modifier.fillMaxSize().background(if (DayNight.day) Ui.Sheet else Ui.Screen.copy(alpha = 0.97f))
             .clickable(remember { MutableInteractionSource() }, null) {}
     ) {
         LazyColumn(
@@ -116,10 +116,10 @@ fun UserGuide(onClose: () -> Unit) {
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("USER GUIDE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 44.sp, color = Color.White,
+                    Text("USER GUIDE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 44.sp, color = Ui.Text,
                         modifier = Modifier.weight(1f))
-                    Box(Modifier.size(44.dp).bouncyClick(CircleShape, onClick = onClose).border(2.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
+                    Box(Modifier.size(44.dp).bouncyClick(CircleShape, onClick = onClose).border(2.dp, Ui.Text, CircleShape),
+                        contentAlignment = Alignment.Center) { Icon(Icons.Filled.Close, "Close", tint = Ui.Text) }
                 }
                 Box(Modifier.padding(top = 4.dp).width(120.dp).height(4.dp).background(Ui.Pink))
                 Spacer(Modifier.height(8.dp))
@@ -127,23 +127,23 @@ fun UserGuide(onClose: () -> Unit) {
             }
             GUIDE.forEach { sec ->
                 item(key = sec.name) {
-                    Text(sec.name, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ui.Gold,
+                    Text(sec.name, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ui.GoldText,
                         modifier = Modifier.padding(top = 26.dp, bottom = 4.dp))
                 }
                 items(sec.items, key = { sec.name + it.title }) { g ->
                     Column {
                         Row(Modifier.padding(vertical = 10.dp)) {
-                            Box(Modifier.size(36.dp).background(Color(0xFF1D1F35), RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
-                                Icon(g.icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Box(Modifier.size(36.dp).background(Ui.Chip, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+                                Icon(g.icon, null, tint = Ui.Text, modifier = Modifier.size(22.dp))
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(g.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text(g.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
                                 Spacer(Modifier.height(2.dp))
-                                Text(g.body, fontSize = 15.sp, lineHeight = 21.sp, color = Color(0xFFC9CBEB))
+                                Text(g.body, fontSize = 15.sp, lineHeight = 21.sp, color = Ui.Body)
                             }
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Ui.hair(0x22)))
                     }
                 }
             }

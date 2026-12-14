@@ -43,9 +43,9 @@ fun IconPill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector
             .background(if (selected) color else Ui.Tile).heightIn(min = 40.dp).padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = if (selected) Color.White else Ui.Text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (selected) Color.White else Ui.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -61,7 +61,7 @@ fun MissionSection(r: Reminder, onChange: (Reminder) -> Unit) {
         Column {
             SectionLabel("Category")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconPill("None", Icons.Filled.Block, Color(0xFF8E94C8), r.catId == null) { onChange(r.copy(catId = null)) }
+                IconPill("None", Icons.Filled.Block, Ui.Muted, r.catId == null) { onChange(r.copy(catId = null)) }
                 cats.forEach { cat -> IconPill(cat.label, cat.icon(), cat.color(), r.catId == cat.id) { onChange(r.copy(catId = cat.id)) } }
                 IconPill("New category", Icons.Filled.Add, Ui.Pink, false) { newCat = true }
             }
@@ -224,7 +224,7 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
                         listOf(100, 200, 500, 1000).forEach { m -> Pill(if (m < 1000) "$m m" else "1 km", r.radiusM == m) { onChange(r.copy(radiusM = m)) } }
                     }
                     if (!Geo.hasBackground(c)) Text("This needs location set to \"Allow all the time\". You'll be asked when you save.",
-                        fontSize = 13.sp, color = Ui.Gold)
+                        fontSize = 13.sp, color = Ui.GoldText)
                 }
             }
         }
@@ -238,7 +238,7 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
 
 @Composable
 private fun PlaceIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, size: Int = 36) {
-    Box(Modifier.size(size.dp).background(color, RoundedCornerShape(9.dp)).border(1.5.dp, Color.White, RoundedCornerShape(9.dp)),
+    Box(Modifier.size(size.dp).background(color, RoundedCornerShape(9.dp)).border(1.5.dp, Ui.RimW, RoundedCornerShape(9.dp)),
         contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.58f).dp)) }
 }
 
@@ -311,7 +311,7 @@ private fun TaskIconDialog(r: Reminder, onDone: (Reminder?) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TaskIcon(shownIcon, shownColor, 56)
             Spacer(Modifier.width(14.dp))
-            Text(r.title.ifBlank { "This task" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            Text(r.title.ifBlank { "This task" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ui.Text,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(14.dp))
@@ -319,18 +319,18 @@ private fun TaskIconDialog(r: Reminder, onDone: (Reminder?) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // first tile: automatic
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (key == null) Color.White else Ui.Tile)
+                Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (key == null) Ui.SelBg else Ui.Tile)
                     .bouncyClick(RoundedCornerShape(10.dp)) { key = null },
                 contentAlignment = Alignment.Center
             ) { Text("AUTO", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                color = if (key == null) Color(0xFF15172A) else Color.White) }
+                color = if (key == null) Ui.OnSel else Ui.Text) }
             CatIcons.keys.forEach { k ->
                 val on = k == key
                 Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White else Ui.Tile)
+                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Ui.SelBg else Ui.Tile)
                         .bouncyClick(RoundedCornerShape(10.dp)) { key = k },
                     contentAlignment = Alignment.Center
-                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (on) Color(0xFF15172A) else Color.White, modifier = Modifier.size(24.dp)) }
+                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (on) Ui.OnSel else Ui.Text, modifier = Modifier.size(24.dp)) }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -358,14 +358,14 @@ fun SoundPicker(selected: String, onPick: (String) -> Unit) {
             val on = t.key == chosen
             val isPlaying = playing == t.key
             val bg by animateColorAsState(if (on) Color(0x33FF4F9A) else Color.Transparent, tween(220), label = "soundBg")
-            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Color(0x14FFFFFF)))
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Ui.hair(0x14)))
             Row(
                 Modifier.fillMaxWidth().background(bg)
                     .clickable { onPick(t.key); AlertSounds.preview(c, t.key) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val btn by animateColorAsState(if (isPlaying) Ui.Pink else Color(0x26FFFFFF), tween(200), label = "playBtn")
+                val btn by animateColorAsState(if (isPlaying) Ui.Pink else Ui.hair(0x26), tween(200), label = "playBtn")
                 Box(
                     Modifier.size(42.dp).clip(CircleShape).background(btn).clickable { AlertSounds.toggle(c, t.key) },
                     contentAlignment = Alignment.Center
@@ -373,17 +373,17 @@ fun SoundPicker(selected: String, onPick: (String) -> Unit) {
                     AnimatedContent(isPlaying, transitionSpec = { (scaleIn(tween(160)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(120)) + fadeOut(tween(120))) },
                         label = "playIcon") { p ->
                         Icon(if (p) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (p) "Stop ${t.name}" else "Listen to ${t.name}",
-                            tint = Color.White, modifier = Modifier.size(24.dp))
+                            tint = if (isPlaying) Color.White else Ui.Text, modifier = Modifier.size(24.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                Text(t.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+                Text(t.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Text, modifier = Modifier.weight(1f))
                 AnimatedVisibility(isPlaying, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                     PlayingBars(Modifier.padding(end = 10.dp))
                 }
                 Box(
                     Modifier.size(22.dp).clip(CircleShape).background(if (on) Ui.Pink else Color.Transparent)
-                        .border(2.dp, if (on) Ui.Pink else Color(0x55FFFFFF), CircleShape),
+                        .border(2.dp, if (on) Ui.Pink else Ui.hair(0x55), CircleShape),
                     contentAlignment = Alignment.Center
                 ) { if (on) Icon(Icons.Filled.Check, "Chosen", tint = Color.White, modifier = Modifier.size(15.dp)) }
             }

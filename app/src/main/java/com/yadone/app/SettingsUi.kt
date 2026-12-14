@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -54,14 +55,14 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
         enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         Row(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(14.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF141630)).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                .clip(RoundedCornerShape(14.dp)).background(Ui.Card).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DownloadGlyph(st is Updater.State.Downloading, Modifier.size(30.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("UPDATE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui.Pink)
-                Text(st.line(), fontSize = 14.sp, color = Color.White)
+                Text(st.line(), fontSize = 14.sp, color = Ui.Text)
                 (st as? Updater.State.Downloading)?.let {
                     DownloadBar(it.progress, Modifier.fillMaxWidth().padding(top = 7.dp))
                 }
@@ -93,13 +94,33 @@ fun AppSettingsDialog(onDismiss: () -> Unit) {
     }
     val openFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> confirmRestore = uri }
 
-    GameDialog(onDismiss) {
+    GameDialog(onDismiss) { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
         DialogTitle("YaDone")
         Text("Version ${Updater.currentName}", fontSize = 14.sp, color = Ui.Muted)
 
         Spacer(Modifier.height(16.dp))
+        SectionLabel("Look")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(DayNight.AUTO to "Auto", DayNight.DAY to "Day", DayNight.NIGHT to "Night").forEach { (m, label) ->
+                Pill(label, DayNight.mode == m) { DayNight.set(c, m) }
+            }
+        }
+        Text("Auto: day look from 6 am, night look from 5 pm.", fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(top = 6.dp))
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Silent mode")
+        LaunchedEffect(Unit) { AlertPrefs.load(c) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Ring anyway", AlertPrefs.bypassSilent) { AlertPrefs.setBypassSilent(c, true) }
+            Pill("Stay quiet", !AlertPrefs.bypassSilent) { AlertPrefs.setBypassSilent(c, false) }
+        }
+        Text(if (AlertPrefs.bypassSilent) "Task alerts ring even when your phone is on silent or vibrate, at alarm volume."
+            else "When your phone is on silent, task alerts show on screen without sound.",
+            fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(top = 6.dp))
+
+        Spacer(Modifier.height(16.dp))
         SectionLabel("Updates")
-        Text(st.line(), fontSize = 14.sp, color = Color.White)
+        Text(st.line(), fontSize = 14.sp, color = Ui.Text)
         (st as? Updater.State.Downloading)?.let {
             DownloadBar(it.progress, Modifier.fillMaxWidth().padding(top = 9.dp))
         }
@@ -130,7 +151,7 @@ fun AppSettingsDialog(onDismiss: () -> Unit) {
         }
         Spacer(Modifier.height(14.dp))
         BigButton("Close", onDismiss, dark = false)
-    }
+    } }
 
     confirmRestore?.let { uri ->
         GameDialog({ confirmRestore = null }) {
@@ -209,7 +230,7 @@ fun DownloadBar(progress: Float, modifier: Modifier = Modifier, color: Color = U
     val pulse by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "g")
     androidx.compose.foundation.Canvas(modifier.height(8.dp)) {
         val h = size.height; val r = androidx.compose.ui.geometry.CornerRadius(h / 2f)
-        drawRoundRect(Color(0x33FFFFFF), cornerRadius = r)
+        drawRoundRect(Ui.hair(0x33), cornerRadius = r)
         val fw = (size.width * p).coerceAtLeast(h)
         drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFB03AE0), color), endX = fw),
             size = androidx.compose.ui.geometry.Size(fw, h), cornerRadius = r)

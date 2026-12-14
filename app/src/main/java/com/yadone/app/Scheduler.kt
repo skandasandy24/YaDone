@@ -21,9 +21,30 @@ object Scheduler {
     fun canExact(c: Context): Boolean =
         c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    fun at(c: Context, id: Long, attempt: Int, slot: Int, whenMs: Long, primary: Boolean) {
+    fun at(c: Context, id: Long, attempt: Int, slot: Int, whenMs: Long, primary: Boolean) =
+        setAlarm(c, alarmIntent(c, id, attempt, slot, primary), whenMs)
+
+    /** "Ask me later": the check-in alarm that asks whether the task got done. Own action, so it never clashes with rings. */
+    private fun askIntent(c: Context, id: Long): PendingIntent = PendingIntent.getBroadcast(
+        c, (id % 1_000_000).toInt() * 10, Intent(c, AlarmReceiver::class.java).setAction(ACTION_ASK).putExtra("id", id),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    const val ACTION_ASK = "com.yadone.app.ASK"
+
+    fun askIn(c: Context, id: Long, delayMs: Long) {
+        val at = System.currentTimeMillis() + delayMs
+        AskLater.set(c, id, at)
+        setAlarm(c, askIntent(c, id), at)
+    }
+
+    fun cancelAsk(c: Context, id: Long) {
+        c.getSystemService(AlarmManager::class.java).cancel(askIntent(c, id))
+        AskLater.clear(c, id)
+    }
+
+    private fun setAlarm(c: Context, pi: PendingIntent, whenMs: Long) {
         val am = c.getSystemService(AlarmManager::class.java)
-        val pi = alarmIntent(c, id, attempt, slot, primary)
         if (canExact(c)) {
             val show = PendingIntent.getActivity(
                 c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
@@ -54,6 +75,7 @@ object Scheduler {
     fun cancel(c: Context, id: Long) {
         val am = c.getSystemService(AlarmManager::class.java)
         for (slot in 0..9) am.cancel(alarmIntent(c, id, 0, slot, false))
+        cancelAsk(c, id)
     }
 
     fun rescheduleAll(c: Context) = ReminderStore.all(c).forEach { schedule(c, it) }
@@ -62,6 +84,13 @@ object Scheduler {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val id = i.getLongExtra("id", -1)
+        if (i.action == Scheduler.ACTION_ASK) {
+            // check-in time: ask whether it got done (unless it already finished another way)
+            AskLater.clear(c, id)
+            val r = ReminderStore.get(c, id) ?: return
+            if (r.status == Status.PENDING && !r.isDone) RingService.ask(c, r)
+            return
+        }
         val attempt = i.getIntExtra("attempt", 0)
         val primary = i.getBooleanExtra("primary", false)
         val r = ReminderStore.get(c, id) ?: return

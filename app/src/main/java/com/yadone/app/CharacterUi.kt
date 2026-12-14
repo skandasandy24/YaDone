@@ -31,7 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 fun GiverBadge(name: String, initials: String, color: Long, size: Int = 44) {
     // same look as task icons: a lighter rim of its own colour
-    val rim = androidx.compose.ui.graphics.lerp(Color(color), Color.White, 0.45f)
+    val rim = Ui.rim(Color(color))
     Box(Modifier.size(size.dp).background(Color(color), CircleShape).border((size * 0.06f).coerceAtLeast(2f).dp, rim, CircleShape),
         contentAlignment = Alignment.Center) {
         Text(initials, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = (size * 0.46).sp, color = Color(0xFF15172A))
@@ -42,7 +42,7 @@ fun GiverBadge(name: String, initials: String, color: Long, size: Int = 44) {
 internal fun GameDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(16.dp).widthIn(max = 460.dp).fillMaxWidth().background(Color(0xFF161A42))
+            Modifier.padding(16.dp).widthIn(max = 460.dp).fillMaxWidth().background(Ui.Sheet)
         ) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Ui.Pink))
             Column(Modifier.padding(18.dp), content = content)
@@ -52,7 +52,7 @@ internal fun GameDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.
 
 @Composable
 internal fun DialogTitle(t: String) =
-    Text(t.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Color.White)
+    Text(t.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Ui.Text)
 
 /** "WHO GAVE YOU THIS TASK?": yourself, one of your characters, or a new one. onPick(null) means "Me". */
 @Composable
@@ -78,19 +78,19 @@ fun GiverPicker(current: Long?, onPick: (Giver?) -> Unit, onDismiss: () -> Unit)
 private fun PickRow(name: String, sub: String, initials: String, color: Long, sel: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(3.dp), pressed = 0.97f, onClick = onClick)
-            .background(if (sel) Color(0xFFEEF0FF) else Color.Transparent, RoundedCornerShape(3.dp))
+            .background(if (sel) Ui.SelBg else Color.Transparent, RoundedCornerShape(3.dp))
             .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         GiverBadge(name, initials, color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (sel) Color(0xFF15172A) else Color.White,
+            Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (sel) Ui.OnSel else Ui.Text,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 13.sp, color = if (sel) Color(0xFF555A8A) else Ui.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, color = if (sel) Ui.OnSelMuted else Ui.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ui.hair(0x22)))
 }
 
 /** Create or edit a character: a name and a badge colour. */
@@ -148,7 +148,7 @@ fun CategoryDialog(initial: Category?, onDone: (Category?) -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(54.dp).background(Brush2, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
-                Icon(preview.icon(), null, tint = Color(0xFF15172A), modifier = Modifier.size(32.dp))
+                Icon(preview.icon(), null, tint = Ui.OnSel, modifier = Modifier.size(32.dp))
             }
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f)) {
@@ -163,9 +163,9 @@ fun CategoryDialog(initial: Category?, onDone: (Category?) -> Unit) {
             CatIcons.keys.forEach { k ->
                 Box(
                     Modifier.size(42.dp).bouncyClick(RoundedCornerShape(3.dp)) { iconKey = k; autoIcon = false }
-                        .background(if (k == iconKey) Color.White else Ui.Tile, RoundedCornerShape(3.dp)),
+                        .background(if (k == iconKey) Ui.SelBg else Ui.Tile, RoundedCornerShape(3.dp)),
                     contentAlignment = Alignment.Center
-                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (k == iconKey) Color(0xFF15172A) else Color.White, modifier = Modifier.size(24.dp)) }
+                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (k == iconKey) Ui.OnSel else Ui.Text, modifier = Modifier.size(24.dp)) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -184,7 +184,7 @@ fun CategoryDialog(initial: Category?, onDone: (Category?) -> Unit) {
     }
 }
 
-private val Brush2 = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White, Color(0xFFC9CAD6)))
+private val Brush2 get() = Ui.selBrush
 
 /** The Vice-City colour swatches, with the chosen colour's name underneath. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -195,13 +195,13 @@ fun ColorChoices(color: Long, onPick: (Long) -> Unit) {
             VICE_COLORS.forEach { (_, col) ->
                 Box(
                     Modifier.size(34.dp).bouncyClick(CircleShape) { onPick(col) }
-                        .border(3.dp, if (col == color) Color.White else Color.Transparent, CircleShape)
+                        .border(3.dp, if (col == color) Ui.Text else Color.Transparent, CircleShape)
                         .padding(4.dp).background(Color(col), CircleShape)
                 )
             }
         }
         Text(VICE_COLORS.find { it.second == color }?.first?.uppercase() ?: "", fontFamily = Cond, fontWeight = FontWeight.Bold,
-            fontSize = 16.sp, color = Color(color), modifier = Modifier.padding(top = 6.dp))
+            fontSize = 16.sp, color = if (DayNight.day) androidx.compose.ui.graphics.lerp(Color(color), Color.Black, 0.4f) else Color(color), modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -239,7 +239,7 @@ fun PlaceDialog(initial: SavedPlaces.P?, lat: Double, lng: Double, suggested: St
             Text(suggested, fontSize = 13.sp, color = Ui.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(54.dp).background(Color(color), RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)),
+            Box(Modifier.size(54.dp).background(Color(color), RoundedCornerShape(10.dp)).border(2.dp, Ui.RimW, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center) {
                 Icon(CatIcons.byKey[iconKey] ?: Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
@@ -257,9 +257,9 @@ fun PlaceDialog(initial: SavedPlaces.P?, lat: Double, lng: Double, suggested: St
             CatIcons.keys.forEach { k ->
                 Box(
                     Modifier.size(42.dp).bouncyClick(RoundedCornerShape(3.dp)) { iconKey = k; autoIcon = false }
-                        .background(if (k == iconKey) Color.White else Ui.Tile, RoundedCornerShape(3.dp)),
+                        .background(if (k == iconKey) Ui.SelBg else Ui.Tile, RoundedCornerShape(3.dp)),
                     contentAlignment = Alignment.Center
-                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (k == iconKey) Color(0xFF15172A) else Color.White, modifier = Modifier.size(24.dp)) }
+                ) { Icon(CatIcons.byKey[k]!!, k, tint = if (k == iconKey) Ui.OnSel else Ui.Text, modifier = Modifier.size(24.dp)) }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -285,7 +285,7 @@ fun PlaceDialog(initial: SavedPlaces.P?, lat: Double, lng: Double, suggested: St
 fun PlaceSheet(p: SavedPlaces.P, distance: String?, onRoute: () -> Unit, onTask: () -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit) {
     GameDialog(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(Color(p.color), RoundedCornerShape(10.dp)).border(2.dp, Color.White, RoundedCornerShape(10.dp)),
+            Box(Modifier.size(46.dp).background(Color(p.color), RoundedCornerShape(10.dp)).border(2.dp, Ui.RimW, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center) { Icon(p.iconVec(), null, tint = Color.White, modifier = Modifier.size(26.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -340,10 +340,10 @@ fun AddPlaceDialog(near: android.location.Location?, onFound: (Geo.Place) -> Uni
         }
         error?.let { Text(it, fontSize = 13.sp, color = Ui.Pink, modifier = Modifier.padding(top = 8.dp)) }
         if (choices.isNotEmpty()) {
-            Text("Which one?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            Text("Which one?", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             choices.forEach { p ->
                 Column(Modifier.fillMaxWidth().bouncyClick(RoundedCornerShape(3.dp), pressed = 0.97f) { onFound(p) }.padding(vertical = 8.dp)) {
-                    Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (p.address.isNotBlank()) Text(p.address, fontSize = 12.sp, color = Ui.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

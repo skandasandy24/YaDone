@@ -234,20 +234,20 @@ fun SpotsScreen(me: Location?, onClose: () -> Unit, onPick: (Spot) -> Unit) {
     var ask by remember { mutableStateOf<Spot?>(null) }
     BackHandler { if (kind != null) kind = null else onClose() }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF121430))) {
+    Box(Modifier.fillMaxSize().background(Ui.Screen)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(8.dp)
-                .background(Color(0xF01D1F35), RoundedCornerShape(3.dp))
+                .background(Ui.Panel2, RoundedCornerShape(3.dp))
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).bouncyClick(RoundedCornerShape(50), pressed = 0.9f) { if (kind != null) kind = null else onClose() },
                     contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(26.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ui.Text, modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.width(6.dp))
                 kind?.let { SpotIcon(it.icon, 30); Spacer(Modifier.width(10.dp)) }
                 Text((kind?.label ?: "Spots").uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 34.sp,
-                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val k = kind
             if (k == null) {
@@ -261,10 +261,10 @@ fun SpotsScreen(me: Location?, onClose: () -> Unit, onPick: (Spot) -> Unit) {
                         ) {
                             SpotIcon(s.icon, 38)
                             Spacer(Modifier.width(16.dp))
-                            Text(s.label, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(s.label, color = Ui.Text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Ui.Muted)
                         }
-                        HorizontalDivider(Modifier.padding(start = 72.dp, end = 14.dp), color = Color(0x22FFFFFF))
+                        HorizontalDivider(Modifier.padding(start = 72.dp, end = 14.dp), color = Ui.hair(0x22))
                     }
                 }
             } else {
@@ -274,9 +274,9 @@ fun SpotsScreen(me: Location?, onClose: () -> Unit, onPick: (Spot) -> Unit) {
                         val on = r == km
                         Box(
                             Modifier.weight(1f).bouncyClick(RoundedCornerShape(50), pressed = 0.92f) { km = r }
-                                .background(if (on) Ui.Pink else Color(0xFF2A2D4A), RoundedCornerShape(50)).padding(vertical = 10.dp),
+                                .background(if (on) Ui.Pink else Ui.Chip, RoundedCornerShape(50)).padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
-                        ) { Text("$r km", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text("$r km", color = if (on) Color.White else Ui.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -330,13 +330,13 @@ private fun SpotList(kind: SpotKind, km: Int, me: Location?, modifier: Modifier,
                             SpotIcon(kind.icon, 34)
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(s.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.name, color = Ui.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (s.street.isNotBlank()) Text(s.street, color = Ui.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Spacer(Modifier.width(10.dp))
                             Text(Geo.distanceLabel(s.meters), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ui.Pink)
                         }
-                        HorizontalDivider(Modifier.padding(start = 66.dp, end = 14.dp), color = Color(0x22FFFFFF))
+                        HorizontalDivider(Modifier.padding(start = 66.dp, end = 14.dp), color = Ui.hair(0x22))
                     }
                 }
             }
@@ -352,12 +352,12 @@ private fun Note(text: String) {
 @Composable
 private fun WaypointAsk(s: Spot, onYes: () -> Unit, onNo: () -> Unit) {
     Dialog(onDismissRequest = onNo) {
-        Column(Modifier.fillMaxWidth().background(Color(0xFF1D1F35)).border(0.dp, Color.Transparent)) {
+        Column(Modifier.fillMaxWidth().background(Ui.Panel2.copy(alpha = 1f)).border(0.dp, Color.Transparent)) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Ui.Pink))
             Column(Modifier.padding(22.dp)) {
-                Text("SET WAYPOINT?", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Color.White)
+                Text("SET WAYPOINT?", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Ui.Text)
                 Spacer(Modifier.height(8.dp))
-                Text(s.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text(s.name, color = Ui.Text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 Text(listOf(Geo.distanceLabel(s.meters) + " away", s.street).filter { it.isNotBlank() }.joinToString(" · "),
                     color = Ui.Muted, fontSize = 15.sp)
                 Spacer(Modifier.height(20.dp))
