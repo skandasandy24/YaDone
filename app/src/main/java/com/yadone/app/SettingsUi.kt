@@ -14,9 +14,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,13 +57,13 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
                 .clip(RoundedCornerShape(14.dp)).background(Color(0xFF141630)).padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.SystemUpdate, null, tint = Ui.Pink, modifier = Modifier.size(26.dp))
+            DownloadGlyph(st is Updater.State.Downloading, Modifier.size(30.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("UPDATE", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui.Pink)
                 Text(st.line(), fontSize = 14.sp, color = Color.White)
                 (st as? Updater.State.Downloading)?.let {
-                    LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Ui.Pink, trackColor = Color(0x33FFFFFF))
+                    DownloadBar(it.progress, Modifier.fillMaxWidth().padding(top = 7.dp))
                 }
             }
             when (val s = st) {
@@ -100,7 +101,7 @@ fun AppSettingsDialog(onDismiss: () -> Unit) {
         SectionLabel("Updates")
         Text(st.line(), fontSize = 14.sp, color = Color.White)
         (st as? Updater.State.Downloading)?.let {
-            LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth().padding(top = 8.dp), color = Ui.Pink, trackColor = Color(0x33FFFFFF))
+            DownloadBar(it.progress, Modifier.fillMaxWidth().padding(top = 9.dp))
         }
         Spacer(Modifier.height(10.dp))
         val busy = st is Updater.State.Checking || st is Updater.State.Downloading || st is Updater.State.Installing
@@ -146,5 +147,82 @@ fun AppSettingsDialog(onDismiss: () -> Unit) {
                 }, Modifier.weight(1f))
             }
         }
+    }
+}
+
+/**
+ * Download mark: arrows drop one after another into a tray while downloading; a single arrow
+ * bobs gently when an update is waiting.
+ */
+@Composable
+fun DownloadGlyph(active: Boolean, modifier: Modifier = Modifier, color: Color = Ui.Pink) {
+    val t = rememberInfiniteTransition(label = "dl")
+    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (active) 900 else 1600, easing = LinearEasing)), label = "p")
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val sw = w * 0.11f
+        // tray
+        val trayY = h * 0.86f
+        val tray = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.14f, h * 0.66f); lineTo(w * 0.14f, trayY); lineTo(w * 0.86f, trayY); lineTo(w * 0.86f, h * 0.66f)
+        }
+        drawPath(tray, color, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        val top = -h * 0.55f; val bottom = h * 0.30f      // arrow travel, in its own frame
+        fun arrow(p: Float, alpha: Float) {
+            val y = top + (bottom - top) * p
+            val cx = w / 2f
+            val len = h * 0.46f
+            val head = w * 0.2f
+            val a = color.copy(alpha = alpha)
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            drawLine(a, androidx.compose.ui.geometry.Offset(cx, y), androidx.compose.ui.geometry.Offset(cx, y + len), sw,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val tip = y + len
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - head, tip - head); lineTo(cx, tip); lineTo(cx + head, tip - head)
+            }, a, style = st)
+        }
+        clipRect(0f, 0f, w, trayY - sw * 0.2f) {
+            if (active) {
+                // two arrows, half a cycle apart: one dropping in, the next right behind it
+                for (k in 0..1) {
+                    val p = (phase + k * 0.5f) % 1f
+                    val fade = when { p < 0.15f -> p / 0.15f; p > 0.8f -> (1f - p) / 0.2f; else -> 1f }
+                    arrow(p, fade.coerceIn(0f, 1f))
+                }
+            } else {
+                val bob = (kotlin.math.sin(phase * 2 * Math.PI).toFloat() + 1f) / 2f
+                arrow(0.55f + bob * 0.12f, 1f)
+            }
+        }
+    }
+}
+
+/** Progress line: glides to each new value, with a light sweep running along the filled part and a glowing head. */
+@Composable
+fun DownloadBar(progress: Float, modifier: Modifier = Modifier, color: Color = Ui.Pink) {
+    val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(450, easing = FastOutSlowInEasing), label = "bar")
+    val t = rememberInfiniteTransition(label = "sweep")
+    val sweep by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "s")
+    val pulse by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "g")
+    androidx.compose.foundation.Canvas(modifier.height(8.dp)) {
+        val h = size.height; val r = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+        drawRoundRect(Color(0x33FFFFFF), cornerRadius = r)
+        val fw = (size.width * p).coerceAtLeast(h)
+        drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFB03AE0), color), endX = fw),
+            size = androidx.compose.ui.geometry.Size(fw, h), cornerRadius = r)
+        // moving highlight inside the filled part
+        clipRect(0f, 0f, fw, h) {
+            val band = h * 6f
+            val x = -band + (fw + band * 2) * sweep
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent), startX = x, endX = x + band))
+        }
+        // glowing head
+        val c = androidx.compose.ui.geometry.Offset(fw - h / 2f, h / 2f)
+        drawCircle(color.copy(alpha = 0.35f * pulse), radius = h * 1.4f, center = c)
+        drawCircle(Color.White.copy(alpha = 0.9f), radius = h * 0.42f, center = c)
     }
 }
