@@ -915,7 +915,7 @@ private fun TaskList(
                     onLong = cat?.let { { onEditCat(it) } },
                     onAdd = { onNew(catId) })
             }
-            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = if (who != null) ({ onEditTask(r) }) else null) { onPick(r) } }
+            if (!isFolded) items(rows, key = { it.id }) { r -> TaskRow(r, r.id == selectedId, me, now, ownIcon = who != null, onEdit = { onEditTask(r) }) { onPick(r) } }
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -950,7 +950,7 @@ private fun CategoryHeader(cat: Category?, count: Int, folded: Boolean, onToggle
 }
 
 @Composable
-/** onEdit is set only inside a character's section: a pencil on the row (and a long-press) opens the editor. */
+/** onEdit: a pencil on the row (and a long-press) opens the editor. Task lists are the only place to edit. */
 private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon: Boolean = false,
                     onEdit: (() -> Unit)? = null, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
