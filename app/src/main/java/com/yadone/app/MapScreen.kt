@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -210,6 +211,7 @@ fun MapScreen(
     var music by remember { mutableStateOf(Sounds.musicOn(c)) }
     var guide by remember { mutableStateOf(false) }
     var appWindow by remember { mutableStateOf(false) }
+    var spotsOpen by remember { mutableStateOf(false) }
     // opened from outside (the first-launch "read the guide?" question)
     LaunchedEffect(guideRequest) { if (guideRequest > 0) guide = true }
     fun closeGuide() { guide = false; onGuideClosed() }
@@ -371,6 +373,13 @@ fun MapScreen(
         showRoute(r)
     }
 
+    fun routeToSpot(s: Spot) {
+        val r = Reminder(id = SPOT_ROUTE_ID, callerName = s.name, lat = s.lat, lng = s.lng, placeName = s.name)
+        spotsOpen = false
+        extraWp = r
+        showRoute(r)
+    }
+
     fun finish(r: Reminder, ok: Boolean) {
         if (ok) Missions.complete(c, r.id) else Missions.fail(c, r.id)
         if (r.id == waypointId) setWaypoint(null)
@@ -431,12 +440,16 @@ fun MapScreen(
             active.filter { r -> places.none { at(it, r.lat, r.lng) } }.forEach { r ->
                 TaskPin(r, r.id == selectedId, r.id == waypointId, me, Modifier.offset { camTick; m.screenOf(r.lat!!, r.lng!!) }) { select(r) }
             }
+            extraWp?.takeIf { it.id == SPOT_ROUTE_ID && it.id == waypointId }?.let { r ->
+                TaskPin(r, false, true, me, Modifier.offset { camTick; m.screenOf(r.lat!!, r.lng!!) }) { select(r) }
+            }
             me?.let { l -> MeLayer(m, l) { camTick } }
         }
 
-        // ---- map screen: button back to the tasks screen ----
+        // ---- map screen: button back to the tasks screen, and Spots under it ----
         AnimatedVisibility(!panelOpen, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 8.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.92f) { panelOpen = true; pane = Pane.LIST; Sounds.sfx(c, Sounds.POP) }
                     .shadow(8.dp, RoundedCornerShape(3.dp)).background(PanelBg, RoundedCornerShape(3.dp))
@@ -447,6 +460,17 @@ fun MapScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("TASKS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
             }
+            Row(
+                Modifier.bouncyClick(RoundedCornerShape(3.dp), pressed = 0.92f) { spotsOpen = true; Sounds.sfx(c, Sounds.POP) }
+                    .shadow(8.dp, RoundedCornerShape(3.dp)).background(PanelBg, RoundedCornerShape(3.dp))
+                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Storefront, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("SPOTS", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Color.White)
+            }
+          }
         }
 
         // ---- tasks screen: its own full screen (icon rail + list), no map behind it ----
@@ -563,7 +587,6 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 18.dp)
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (wp != null) Hint("Clear waypoint", Icons.Filled.WrongLocation) { setWaypoint(null) }
                 Hint("Add place", Icons.Filled.AddLocationAlt) { addPlace = true }
                 Hint("Legend", Icons.Filled.Map) { pane = Pane.PLACES; panelOpen = true }
                 Hint("Recenter", Icons.Filled.MyLocation) { recenter() }
@@ -571,7 +594,6 @@ fun MapScreen(
                 Hint(if (dropMode) "Cancel marker" else "Add marker", if (dropMode) Icons.Filled.Close else Icons.Filled.AddLocationAlt) {
                     dropMode = !dropMode
                 }
-                Hint("New task", Icons.Filled.Add) { onNew(null, null, null) }
             }
         }
 
@@ -592,6 +614,10 @@ fun MapScreen(
                     Text(w.title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Color.White,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
                     if (d != null) Text("  " + Geo.distanceLabel(d), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ui.Pink)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(28.dp).bouncyClick(CircleShape, pressed = 0.85f) { setWaypoint(null) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, "Clear waypoint", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
@@ -630,6 +656,11 @@ fun MapScreen(
         // ---- TASK COMPLETE / FAILED ----
         banner?.let { (ok, title) ->
             ResultBanner(ok, title, counts) { banner = null }
+        }
+
+        // ---- spots ----
+        androidx.compose.animation.AnimatedVisibility(spotsOpen, enter = fadeIn() + slideInVertically { it / 8 }, exit = fadeOut()) {
+            SpotsScreen(me, onClose = { spotsOpen = false }, onPick = { routeToSpot(it) })
         }
 
         // ---- user guide ----
@@ -1162,27 +1193,44 @@ fun TaskCard(
 
 @Composable
 fun ResultBanner(ok: Boolean, title: String, counts: Missions.Counts?, onGone: () -> Unit) {
-    var show by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { show = true; delay(2600); show = false; delay(350); onGone() }
-    val a by animateFloatAsState(if (show) 1f else 0f, tween(300), label = "a")
-    val s by animateFloatAsState(if (show) 1f else 1.6f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "s")
+    // The words appear and vanish at once; the glow grows in from every edge, then shrinks back out.
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        grow.animateTo(1f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        delay(1300)
+        grow.animateTo(0f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        onGone()
+    }
+    val glow = if (ok) Color(0xFF2BFF88) else Color(0xFFFF3B4E)
     Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = a }
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xCC000000), 0.65f to Color(0xCC000000), 1f to Color.Transparent))
-            .clickable(remember { MutableInteractionSource() }, null) { show = false },
+        Modifier.fillMaxSize()
+            .clickable(remember { MutableInteractionSource() }, null) { onGone() }
+            .drawBehind {
+                val w = size.width; val h = size.height; val d = 120.dp.toPx() * grow.value
+                if (d < 1f) return@drawBehind
+                val edge = glow.copy(alpha = 0.85f); val mid = glow.copy(alpha = 0.28f)
+                drawRect(Brush.verticalGradient(0f to edge, 0.35f to mid, 1f to Color.Transparent, startY = 0f, endY = d), size = androidx.compose.ui.geometry.Size(w, d))
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.65f to mid, 1f to edge, startY = h - d, endY = h),
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, h - d), size = androidx.compose.ui.geometry.Size(w, d))
+                drawRect(Brush.horizontalGradient(0f to edge, 0.35f to mid, 1f to Color.Transparent, startX = 0f, endX = d), size = androidx.compose.ui.geometry.Size(d, h))
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.65f to mid, 1f to edge, startX = w - d, endX = w),
+                    topLeft = androidx.compose.ui.geometry.Offset(w - d, 0f), size = androidx.compose.ui.geometry.Size(d, h))
+            },
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s }) {
-            Text(if (ok) "TASK COMPLETE" else "TASK FAILED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 56.sp,
-                color = if (ok) Ui.Gold else Ui.Red, style = TextStyle(shadow = Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 4f), 10f)))
-            Box(Modifier.width(240.dp).height(3.dp).background(if (ok) Ui.Gold else Ui.Red))
-            Spacer(Modifier.height(8.dp))
-            Text(title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = Color.White)
-            if (counts != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(if (ok) "+1 DONE   ·   ${counts.left} LEFT" else "${counts.left} LEFT", fontFamily = Cond, fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp, color = if (ok) Ui.Green else Ui.Muted)
-            }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.2f to Color(0xB3000000), 0.8f to Color(0xB3000000), 1f to Color.Transparent))
+                .padding(vertical = 26.dp, horizontal = 20.dp)
+        ) {
+            Text(if (ok) "TASK COMPLETE" else "TASK FAILED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 58.sp,
+                color = glow, letterSpacing = 1.sp,
+                style = TextStyle(shadow = Shadow(glow.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset.Zero, 28f)))
+            Spacer(Modifier.height(2.dp))
+            Text(title.uppercase(), fontFamily = Cond, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = TextStyle(shadow = Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 3f), 8f)))
         }
     }
 }
@@ -1214,6 +1262,7 @@ private fun SetupNag(onOpen: () -> Unit) {
 
 
 private const val PLACE_ROUTE_ID = -2L
+private const val SPOT_ROUTE_ID = -3L
 
 private fun MapLibreMap.screenOf(lat: Double, lng: Double): IntOffset =
     projection.toScreenLocation(LatLng(lat, lng)).let { IntOffset(it.x.toInt(), it.y.toInt()) }

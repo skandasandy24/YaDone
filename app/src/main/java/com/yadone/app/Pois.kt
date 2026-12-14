@@ -7,14 +7,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.LocalCafe
-import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.LocalGroceryStore
-import androidx.compose.material.icons.filled.LocalMall
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -33,16 +25,8 @@ import org.maplibre.android.style.layers.SymbolLayer
 object Pois {
     private const val LAYER = "poi-icons"
 
-    /** OSM subclass -> icon. */
-    private val kinds: List<Pair<String, ImageVector>> = listOf(
-        "restaurant" to Icons.Filled.Restaurant,
-        "cafe" to Icons.Filled.LocalCafe,
-        "fast_food" to Icons.Filled.Fastfood,
-        "fuel" to Icons.Filled.LocalGasStation,
-        "supermarket" to Icons.Filled.LocalGroceryStore,
-        "mall" to Icons.Filled.LocalMall,
-        "clothes" to Icons.Filled.Checkroom,
-    )
+    /** OSM subclass -> icon (shared with Spots). */
+    private val kinds: List<Pair<String, ImageVector>> = SpotKind.entries.map { it.key to it.icon }
 
     private fun imageName(kind: String) = "poi-$kind"
 

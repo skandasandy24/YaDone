@@ -43,7 +43,8 @@ private val GUIDE = listOf(
         GuideItem(Icons.Filled.ViewInAr, "3D view", "Tilts the map so buildings stand up. Tap again for the flat view."),
         GuideItem(Icons.Filled.AddLocationAlt, "Add marker",
             "Tap it, then tap the map where the task is. A new task opens with that place already filled in. Long-pressing anywhere on the map does the same."),
-        GuideItem(Icons.Filled.Add, "New task", "Starts a task without a place (for example something at home)."),
+        GuideItem(Icons.Filled.Storefront, "Spots (top left, under Tasks)", "Finds restaurants, cafés, fast food, petrol bunks, supermarkets, malls and clothing stores near you. Pick a kind, choose 3, 5, 10 or 15 km, and tap a place to set it as your waypoint. The gray icons on the map are the same places."),
+        GuideItem(Icons.Filled.Close, "Waypoint", "The pink box at the top shows where you're heading and how far it is. Tap × on it to clear the waypoint."),
         GuideItem(Icons.AutoMirrored.Filled.MenuBook, "Tasks (top left)", "Opens the Tasks screen with all your tasks."),
     )),
     GuideSection("THE TASKS SCREEN: LEFT BAR", listOf(
