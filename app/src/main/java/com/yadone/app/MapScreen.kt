@@ -94,7 +94,7 @@ private val tFmt = DateTimeFormatter.ofPattern("h:mm a")
 
 fun Reminder.timeLabel(): String {
     if (!usesTime) return "On arrival"
-    val t = LocalTime.of(hour, minute).format(tFmt)
+    val t = (if (isLeave) "By " else "") + LocalTime.of(hour, minute).format(tFmt)
     return when (repeat) {
         Repeat.NONE -> when (date) {
             LocalDate.now() -> t
@@ -196,6 +196,8 @@ private enum class Pane { LIST, COMPLETED, PLACES }
 fun MapScreen(
     onEdit: (Reminder) -> Unit, onNew: (Geo.Place?, Long?, String?) -> Unit, onSetup: () -> Unit,
     guideRequest: Int = 0, onGuideClosed: () -> Unit = {},
+    /** What a widget asked to see; onOpened is called once it's on screen. */
+    open: Open.Req? = null, onOpened: () -> Unit = {},
 ) {
     val c = LocalContext.current
     val density = LocalDensity.current
@@ -249,7 +251,7 @@ fun MapScreen(
     var placeEdit by remember { mutableStateOf<Pair<SavedPlaces.P?, LatLng>?>(null) }
     var placeOpen by remember { mutableStateOf<SavedPlaces.P?>(null) }
     var addPlace by remember { mutableStateOf(false) }
-    val wp = list.find { it.id == waypointId && it.hasPlace && !it.isDone && !it.isFailed }
+    val wp = list.find { it.id == waypointId && it.hasPlace && !it.isClosed }
         ?: extraWp?.takeIf { it.id == waypointId && it.hasPlace }
 
     // ---- location ----
@@ -333,7 +335,7 @@ fun MapScreen(
         if (r != null) {
             Sounds.sfx(c, Sounds.POP)
             // only tasks with a place go to the map; the rest open over the tasks screen
-            if (r.hasPlace) { panelOpen = false; flyTo(r); setWaypoint(r.id) }
+            if (r.hasPlace) { panelOpen = false; flyTo(r); if (!r.isClosed) setWaypoint(r.id) }
         }
     }
 
@@ -363,6 +365,33 @@ fun MapScreen(
             Toast.makeText(c, "This task has no place to route to", Toast.LENGTH_SHORT).show(); return@LaunchedEffect
         }
         showRoute(r)
+    }
+
+    // ---- opened from a widget ----
+    LaunchedEffect(open, styleReady) {
+        val o = open ?: return@LaunchedEffect
+        // clear whatever was left open
+        selectedId = null; spotsOpen = false; appWindow = false; placeOpen = null; placeEdit = null; dropped = null
+        addPlace = false; dropMode = false; catEdit = null; giverEdit = null; giverNew = false; pane = Pane.LIST
+        if (guide) closeGuide()
+        when (o.what) {
+            Open.WHO -> { who = o.id.takeIf { id -> GiverStore.get(c, id) != null } ?: 0L; panelOpen = true }
+            Open.GIVER -> { panelOpen = true; giverNew = true }
+            Open.TASK -> {
+                val r = ReminderStore.get(c, o.id)
+                if (r == null) Toast.makeText(c, "That task isn't there any more", Toast.LENGTH_SHORT).show()
+                else {
+                    who = r.giverId
+                    if (r.isClosed && r.repeat == Repeat.NONE) { pane = Pane.COMPLETED; panelOpen = true }
+                    else if (r.hasPlace) {
+                        if (!styleReady) return@LaunchedEffect // the map is still loading: this runs again when it's ready
+                        centeredOnce = true // don't fly to you instead
+                        select(r)
+                    } else { panelOpen = true; select(r) }
+                }
+            }
+        }
+        onOpened()
     }
 
     fun recenter() {
@@ -445,7 +474,7 @@ fun MapScreen(
             // the pins instead of rebuilding the whole screen every frame.
             val labels by remember(m) { derivedStateOf { camTick; m.cameraPosition.zoom >= 14.0 } }
             val active = (list + listOfNotNull(extraWp?.takeIf { it.id == waypointId && it.id == ReminderStore.TEST_ID }))
-                .filter { it.hasPlace && !it.isDone && !it.isFailed && (it.id == selectedId || it.id == waypointId) }
+                .filter { it.hasPlace && !it.isClosed && (it.id == selectedId || it.id == waypointId) }
             // a task at one of your places doesn't get its own pin: the place's icon carries the pulse instead
             fun at(p: SavedPlaces.P, lat: Double?, lng: Double?) =
                 lat != null && lng != null && Geo.distanceM(p.lat, p.lng, lat, lng) < 40.0
@@ -470,6 +499,16 @@ fun MapScreen(
             }
             extraWp?.takeIf { it.id == SPOT_ROUTE_ID && it.id == waypointId }?.let { r ->
                 TaskPin(r, false, true, me, Modifier.offset { camTick; m.screenOf(r.lat!!, r.lng!!) }) { select(r) }
+            }
+            // the other places of a multi-location task: numbered, ticked once visited (its next stop has the big pin)
+            active.filter { it.isMulti }.forEach { r ->
+                r.stops.forEachIndexed { i, s ->
+                    if (s.lat != r.lat || s.lng != r.lng) {
+                        // on one of your places the number sits on the icon's corner instead of covering it
+                        val corner = places.any { p -> Geo.distanceM(p.lat, p.lng, s.lat, s.lng) < 40.0 }
+                        StopPin(i + 1, s, Modifier.offset { camTick; m.screenOf(s.lat, s.lng) }.then(if (corner) Modifier.offset(18.dp, (-18).dp) else Modifier)) { select(r) }
+                    }
+                }
             }
             me?.let { l -> MeLayer(m, l) { camTick } }
         }
@@ -549,7 +588,11 @@ fun MapScreen(
                                     onPlaces = { pane = Pane.PLACES },
                                     onSetup = onSetup,
                                 )
-                                Pane.COMPLETED -> CompletedList(list, onBack = { pane = Pane.LIST }, onReopen = { Missions.reopen(c, it) })
+                                Pane.COMPLETED -> CompletedList(list.filter { it.giverId == (who ?: 0L) }, onBack = { pane = Pane.LIST }, onReopen = { r ->
+                                    Missions.reopen(c, r)
+                                    // its time is over: pick a new one
+                                    if (r.nextAt() == null) ReminderStore.get(c, r.id)?.let(onEdit)
+                                })
                                 Pane.PLACES -> PlacesList(places, me, onBack = { pane = Pane.LIST },
                                     onGo = { p ->
                                         panelOpen = false
@@ -678,6 +721,7 @@ fun MapScreen(
                         Toast.makeText(c, "Snoozed: I'll alert you again in 10 minutes", Toast.LENGTH_SHORT).show()
                     },
                     onEdit = null, // editing lives in the character sections
+                    onReopen = { Missions.reopen(c, r); selectedId = null },
                     onGo = { showRoute(r) },
                 )
             } }
@@ -707,6 +751,7 @@ fun MapScreen(
                         Toast.makeText(c, "Snoozed: I'll alert you again in 10 minutes", Toast.LENGTH_SHORT).show()
                     },
                     onEdit = null, // editing lives in the character sections
+                    onReopen = { Missions.reopen(c, r); selectedId = null },
                     onGo = {},
                 )
             }
@@ -743,7 +788,7 @@ private fun Rail(
     onMusic: () -> Unit, onInfo: () -> Unit, onApp: () -> Unit = {},
 ) {
     // People with open tasks are lit; the rest are dimmed.
-    val busy = list.filter { !it.isDone && !it.isFailed }.map { it.giverId }.toSet()
+    val busy = list.filter { !it.isClosed }.map { it.giverId }.toSet()
     Column(
         Modifier.fillMaxHeight().width(60.dp).padding(top = if (panelOpen) 0.dp else 12.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -863,6 +908,11 @@ fun TaskIcon(icon: ImageVector, color: Color, size: Int = 28, modifier: Modifier
 @Composable
 fun taskLook(r: Reminder): Pair<ImageVector, Color> {
     val places by SavedPlaces.flow.collectAsState()
+    return taskLookOf(r, places)
+}
+
+/** The same outside the app's screens (widgets). */
+fun taskLookOf(r: Reminder, places: List<SavedPlaces.P>): Pair<ImageVector, Color> {
     val p = if (r.hasPlace) places.find { it.lat == r.lat && it.lng == r.lng } ?: places.find { it.name == r.placeName } else null
     val base = when {
         r.hasCat -> r.cat.icon() to Color(r.cat.color)
@@ -882,14 +932,14 @@ private fun TaskList(
     onCompleted: () -> Unit, onPlaces: () -> Unit, onSetup: () -> Unit,
 ) {
     // Character -> categories -> tasks, each category in time-of-day order (done ones last).
-    // repeating tasks stay listed after you finish them for today (dimmed, DONE TODAY) so they don't seem to vanish
-    val open = list.filter { !it.isFailed && (!it.isDone || it.repeat != Repeat.NONE) && (who == null || it.giverId == who) }
+    // repeating tasks stay listed after you finish or skip them for today (dimmed) so they don't seem to vanish
+    val open = list.filter { (!it.isClosed || it.repeat != Repeat.NONE) && (who == null || it.giverId == who) }
     val known = cats.map { it.id }.toSet()
     val byCat = open.groupBy { it.catId?.takeIf { id -> id in known } }
     val order: List<String?> = cats.map { it.id }.filter { it in byCat } + (if (null in byCat) listOf(null) else emptyList())
     val showHeaders = order.size > 1 || (order.size == 1 && order[0] != null)
     var folded by remember { mutableStateOf(setOf<String>()) }
-    val doneCount = list.count { (it.isDone || it.isFailed) && (who == null || it.giverId == who) }
+    val doneCount = list.count { it.isClosed && (who == null || it.giverId == who) }
 
     // the task list scrolls; New task / Completed / Your places stay pinned at the bottom
     Column(Modifier.fillMaxSize()) {
@@ -908,7 +958,7 @@ private fun TaskList(
         order.forEach { catId ->
             val cat = cats.find { it.id == catId }
             val key = catId ?: "_other"
-            val rows = byCat[catId].orEmpty().sortedWith(compareBy<Reminder> { it.isDone }.thenBy { it.hour * 60 + it.minute }.thenBy { it.title.lowercase() })
+            val rows = byCat[catId].orEmpty().sortedWith(compareBy<Reminder> { it.isClosed }.thenBy { it.hour * 60 + it.minute }.thenBy { it.title.lowercase() })
             val isFolded = key in folded
             if (showHeaders) item(key = "h_$key") {
                 CategoryHeader(cat, rows.size, isFolded,
@@ -956,7 +1006,7 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
                     onEdit: (() -> Unit)? = null, onClick: () -> Unit) {
     val overdue = r.isOverdue(now)
     val fg = if (sel) Ui.OnSel else Ui.Text
-    val doneToday = r.isDone && r.repeat != Repeat.NONE
+    val doneToday = r.isClosed && r.repeat != Repeat.NONE // or skipped
     Column(Modifier.fillMaxWidth().alpha(if (doneToday && !sel) 0.55f else 1f)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp))
@@ -970,8 +1020,8 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
             // on a character's page the description shows under the title; in the full list just a notes mark
             val showDesc = ownIcon && r.message.isNotBlank()
             Column(Modifier.weight(1f)) {
-                if (doneToday) Text("COMPLETED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 14.sp,
-                    letterSpacing = 0.6.sp, color = if (sel) Ui.OnSelGreen else Ui.Green)
+                if (doneToday) Text(if (r.isDone) "COMPLETED" else "SKIPPED TODAY", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 14.sp,
+                    letterSpacing = 0.6.sp, color = if (!r.isDone) Ui.Red else if (sel) Ui.OnSelGreen else Ui.Green)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (r.urgent) {
                         Box(Modifier.size(9.dp).rotate(45f).background(Ui.Gold))
@@ -989,6 +1039,9 @@ private fun TaskRow(r: Reminder, sel: Boolean, me: Location?, now: Long, ownIcon
                 }
                 if (showDesc) Text(r.message, fontSize = 14.sp, lineHeight = 18.sp, color = if (sel) Ui.OnSelMuted else Ui.Muted,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                if ((r.isMulti || r.isChecklist) && !doneToday) Text(
+                    if (r.isMulti) "${r.stopsDone} of ${r.stops.size} places" else "${r.itemsDone} of ${r.items.size} ticked", fontSize = 14.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold, color = if (sel) Ui.OnSelMuted else Ui.Muted)
             }
         }
         Box(Modifier.padding(start = 6.dp).fillMaxWidth().height(1.dp).background(if (sel) Color.Transparent else Ui.hair(0x2E)))
@@ -1020,7 +1073,7 @@ private fun PaneHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 private fun CompletedList(list: List<Reminder>, onBack: () -> Unit, onReopen: (Reminder) -> Unit) {
-    val done = list.filter { it.isDone || it.isFailed }.sortedByDescending { it.doneAt }
+    val done = list.filter { it.isClosed }.sortedByDescending { maxOf(it.doneAt, it.skippedAt) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PaneHeader("Completed", onBack) }
         if (done.isEmpty()) item { Text("Finished tasks land here.", color = Ui.Muted, modifier = Modifier.padding(8.dp)) }
@@ -1031,7 +1084,7 @@ private fun CompletedList(list: List<Reminder>, onBack: () -> Unit, onReopen: (R
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(r.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (r.isFailed) "FAILED" else "PASSED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                        Text((if (r.isFailed) "FAILED" else "PASSED") + (if (r.repeat != Repeat.NONE) " TODAY" else ""), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             color = if (r.isFailed) Ui.Red else Ui.Green)
                     }
                     if (r.repeat == Repeat.NONE) Text("REPLAY", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Pink,
@@ -1165,6 +1218,66 @@ fun Hint(text: String, icon: ImageVector, light: Boolean = true, onClick: () -> 
 }
 
 @Composable
+private fun StopPin(n: Int, s: Stop, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.offset((-16).dp, (-16).dp).size(32.dp).bouncyClick(CircleShape, pressed = 0.85f, onClick = onClick)
+        .shadow(4.dp, CircleShape).background(if (s.visited) Ui.Green else Ui.Pink, CircleShape).border(2.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center) {
+        if (s.visited) Icon(Icons.Filled.Check, "${s.name}, visited", tint = Color.White, modifier = Modifier.size(20.dp))
+        else Text("$n", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
+    }
+}
+
+/** A checklist on its card: tap to tick. Reads the saved task itself, so it's live on the alert screen too. */
+@Composable
+private fun TickList(task: Reminder, onAllTicked: () -> Unit) {
+    val c = LocalContext.current
+    val all by ReminderStore.flow(c).collectAsState()
+    var test by remember(task.id) { mutableStateOf(task) } // the test alert isn't in the saved list
+    val r = all.find { it.id == task.id } ?: test
+    Text("${r.itemsDone} OF ${r.items.size} TICKED", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Green, letterSpacing = 0.4.sp)
+    Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState())) {
+        r.items.forEachIndexed { i, item ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = androidx.compose.ui.semantics.Role.Checkbox) {
+                Sounds.sfx(c, Sounds.POP)
+                val done = Missions.tick(c, r.id, i)
+                if (r.id == ReminderStore.TEST_ID) ReminderStore.get(c, r.id)?.let { n -> test = n }
+                if (done) onAllTicked()
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(24.dp).background(if (item.ticked) Ui.Green else Color.Transparent, RoundedCornerShape(5.dp))
+                    .border(2.dp, if (item.ticked) Ui.Green else Ui.Muted, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                    if (item.ticked) Icon(Icons.Filled.Check, "Ticked", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(item.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (item.ticked) Ui.Muted else Ui.Text,
+                    textDecoration = if (item.ticked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** A multi-location task's places on its card: ticked when visited, the next one in pink. */
+@Composable
+private fun StopList(r: Reminder) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+        val next = r.stops.indexOfFirst { !it.visited }
+        r.stops.forEachIndexed { i, s ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).background(if (s.visited) Ui.Green else if (i == next) Ui.Pink else Ui.Chip, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    if (s.visited) Icon(Icons.Filled.Check, "Visited", tint = Color.White, modifier = Modifier.size(15.dp))
+                    else Text("${i + 1}", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 14.sp,
+                        color = if (i == next) Color.White else Ui.Text)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(s.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (s.visited) Ui.Muted else Ui.Text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
 private fun TaskPin(r: Reminder, sel: Boolean, waypoint: Boolean, me: Location?, modifier: Modifier, onClick: () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "pin")
     val ring by pulse.animateFloat(0.9f, 1.25f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "ring")
@@ -1206,7 +1319,11 @@ fun TaskCard(
     onEdit: (() -> Unit)?, onGo: () -> Unit,
     /** Set on the alert: instead of Done, choose when to be asked whether it got done. */
     onAskLater: (() -> Unit)? = null,
+    /** Finished or skipped for now: puts it back. */
+    onReopen: (() -> Unit)? = null,
 ) {
+    // nothing left to do on this one (a repeating task: until its next round)
+    val closed = onAskLater == null && r.isClosed
     val askAt = AskLater.get(LocalContext.current, r.id)
     val photo = remember(r.photo) { Photos.load(r.photo)?.asImageBitmap() }
     Column(
@@ -1249,7 +1366,14 @@ fun TaskCard(
                         fontSize = 16.sp, color = Ui.Pink, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            if (askAt != null) {
+            if (closed) {
+                val next = if (r.repeat == Repeat.NONE) null else r.nextAt()
+                Spacer(Modifier.height(10.dp))
+                Text((if (r.isDone) "COMPLETED" else "SKIPPED") + (if (r.repeat != Repeat.NONE) " TODAY" else "") +
+                    (if (next != null) " · NEXT ${whenText(next).uppercase()}" else ""), fontFamily = Cond, fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp, color = if (r.isDone) Ui.Green else Ui.Red, letterSpacing = 0.4.sp)
+            }
+            if (askAt != null && !closed) {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Schedule, null, tint = Ui.Pink, modifier = Modifier.size(18.dp))
@@ -1259,22 +1383,44 @@ fun TaskCard(
                 }
             }
             // Place tasks finish by themselves when you reach the area, so they have no Done button.
-            if (r.usesPlace) {
+            if (r.isMulti && !closed) { Spacer(Modifier.height(10.dp)); StopList(r) }
+            if (r.isChecklist && !closed) { Spacer(Modifier.height(10.dp)); TickList(r, onDone) }
+            if (r.isLeave && r.travelMin > 0 && !closed) {
+                Spacer(Modifier.height(10.dp))
+                val leave = Scheduler.nextTrip(r)?.takeIf { r.enabled && onAskLater == null }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.DirectionsRun, null, tint = Ui.Pink, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text((if (leave != null) "LEAVE ABOUT ${AskLater.label(r.leaveAt(leave)).uppercase()}" else "LEAVE NOW") +
+                        " · ${r.travelMin} MIN ${r.travel.by.uppercase()}",
+                        fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Pink, letterSpacing = 0.4.sp)
+                }
+            }
+            if (r.usesPlace && !closed) {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Place, null, tint = Ui.Green, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("COMPLETES WHEN YOU'RE WITHIN ${Geo.radiusLabel(r.radiusM).uppercase()}",
+                    Text(if (r.isMulti) "${r.stopsDone} OF ${r.stops.size} VISITED · TICKS OFF WITHIN ${Geo.radiusLabel(r.radiusM).uppercase()}"
+                        else if (r.isLeave || r.trigger == Trigger.BOTH) "COMPLETES WHEN YOU'RE WITHIN ${Geo.radiusLabel(r.radiusM).uppercase()}"
+                        else "COMPLETES WITHIN ${Geo.radiusLabel(r.radiusM).uppercase()} · FROM ${LocalTime.of(r.hour, r.minute).format(tFmt).uppercase()}",
                         fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ui.Green, letterSpacing = 0.4.sp)
                 }
             }
             Spacer(Modifier.height(12.dp))
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (onAskLater != null) Hint("Time needed", Icons.Filled.Timer, light = !DayNight.day, onClick = onAskLater)
-                else if (!r.usesPlace) Hint("Done", Icons.Filled.Check, light = !DayNight.day, onClick = onDone)
-                if (r.usesTime) Hint("Snooze", Icons.Filled.Snooze, light = !DayNight.day, onClick = onSnooze)
-                if (!r.urgent) Hint("Skip", Icons.Filled.Close, light = !DayNight.day, onClick = onSkip)
+                if (closed) {
+                    if (onReopen != null) Hint(if (r.isDone) "Not done yet" else "Undo skip", Icons.Filled.Replay, light = !DayNight.day, onClick = onReopen)
+                    return@FlowRow
+                }
+                // place tasks finish on arrival: neither Time needed nor Done
+                if (onAskLater != null && !r.usesPlace) Hint("Time needed", Icons.Filled.Timer, light = !DayNight.day, onClick = onAskLater)
+                else if (!r.usesPlace && !r.isChecklist) Hint("Done", Icons.Filled.Check, light = !DayNight.day, onClick = onDone)
+                // a Time or arrival alert has already counted as done by ringing: nothing to snooze or skip
+                val rungDone = onAskLater != null && r.trigger == Trigger.BOTH
+                if (r.usesTime && !rungDone) Hint("Snooze", Icons.Filled.Snooze, light = !DayNight.day, onClick = onSnooze)
+                if (!r.urgent && !rungDone) Hint("Skip", Icons.Filled.Close, light = !DayNight.day, onClick = onSkip)
                 if (r.hasPlace) Hint("Set destination", Icons.Filled.Navigation, light = !DayNight.day, onClick = onGo)
                 if (onEdit != null) Hint("Edit", Icons.Filled.Edit, light = !DayNight.day, onClick = onEdit)
             }

@@ -16,6 +16,8 @@ fun secret(env: String, prop: String): String? = System.getenv(env) ?: signing.g
 
 // Version: GitHub Actions sets YADONE_VERSION_CODE to the build number, so every push is a newer version.
 val buildNumber = (System.getenv("YADONE_VERSION_CODE") ?: "1").toInt()
+// What people see: 1.1 is build 38, then 1.2, 1.3... (builds up to 37 were called 1.0.x)
+val shownVersion = System.getenv("YADONE_VERSION_NAME") ?: "1.${maxOf(0, buildNumber - 37)}"
 
 android {
     namespace = "com.yadone.app"
@@ -26,7 +28,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        versionName = shownVersion
         // the on-device voice engine ships for 64-bit ARM phones only (keeps the app smaller)
         ndk { abiFilters += "arm64-v8a" }
     }

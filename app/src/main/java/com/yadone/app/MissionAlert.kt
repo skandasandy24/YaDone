@@ -87,6 +87,8 @@ fun AlertScreen(
     r: Reminder, ringing: Boolean,
     onSilence: () -> Unit, onAskLater: (Long) -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onGo: () -> Unit,
     picking: Boolean = false, onPicking: (Boolean) -> Unit = {},
+    /** The last item of a checklist got ticked. */
+    onAllTicked: () -> Unit = {},
 ) {
     if (picking) AskLaterDialog(r.id, onPick = { onPicking(false); onAskLater(it) }, onDismiss = { onPicking(false) })
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -104,7 +106,7 @@ fun AlertScreen(
         Box(Modifier.align(Alignment.Center).offset(y = (-120).dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(96.dp).scale(ring).clip(CircleShape).border(3.dp, Color.White.copy(alpha = 0.7f), CircleShape))
             Box(Modifier.size(64.dp).background(if (r.urgent) Ui.Gold else Color(r.giverColor)).border(3.dp, Color.White), contentAlignment = Alignment.Center) {
-                Icon(if (r.hasCat) r.cat.icon() else Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                Icon(taskLook(r).first, null, tint = Color.White, modifier = Modifier.size(38.dp))
             }
         }
 
@@ -114,7 +116,7 @@ fun AlertScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).rotate(45f).background(Ui.Gold))
                 Spacer(Modifier.width(8.dp))
-                Text((if (r.usesPlace && !r.usesTime) "YOU HAVE ARRIVED" else "NEW TASK") + (if (r.isMine) "" else " · FROM " + r.giverName.uppercase()),
+                Text((if (r.isLeave) "TIME TO LEAVE" else "NEW TASK") + (if (r.isMine) "" else " · FROM " + r.giverName.uppercase()),
                     fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Ui.Gold, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 20.dp))
             }
@@ -126,7 +128,7 @@ fun AlertScreen(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(14.dp)
         ) {
             Column {
-                TaskCard(r, null, onDone = {}, onSkip = onSkip, onSnooze = onSnooze, onEdit = null, onGo = onGo,
+                TaskCard(r, null, onDone = onAllTicked, onSkip = onSkip, onSnooze = onSnooze, onEdit = null, onGo = onGo,
                     onAskLater = { onSilence(); onPicking(true) })
                 AnimatedVisibility(ringing, enter = fadeIn(), exit = fadeOut() + shrinkVertically()) {
                     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center) {
@@ -199,7 +201,7 @@ fun CheckInScreen(r: Reminder, onYes: () -> Unit, onNo: () -> Unit) {
         TaskBackdrop(r)
         Box(Modifier.align(Alignment.Center).offset(y = (-120).dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(64.dp).background(Color(r.giverColor)).border(3.dp, Color.White), contentAlignment = Alignment.Center) {
-                Icon(if (r.hasCat) r.cat.icon() else Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                Icon(taskLook(r).first, null, tint = Color.White, modifier = Modifier.size(38.dp))
             }
         }
         Row(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {

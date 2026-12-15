@@ -21,7 +21,6 @@ import kotlin.system.exitProcess
  */
 object Backup {
     private const val SETTINGS = "settings"
-    private const val MARK = "scheduled"   // in noBackupFilesDir: missing after a fresh install or a restore
 
     private fun dataFiles(c: Context): List<File> =
         c.filesDir.listFiles().orEmpty().filter {
@@ -70,7 +69,6 @@ object Backup {
         dataFiles(c).forEach { it.delete() }
         incoming.forEach { (name, bytes) -> File(c.filesDir, name).writeBytes(bytes) }
         settings?.let { jsonToPrefs(c, it) }
-        File(c.noBackupFilesDir, MARK).delete()
         restart(c)
     }
 
@@ -101,15 +99,6 @@ object Backup {
             }
             p.edit().putLong("last", now).apply()
         }.start()
-    }
-
-    /** Fresh install or restored data: set every alarm and arrival zone once (not on normal launches, so snoozes stay). */
-    fun ensureScheduled(c: Context) {
-        val mark = File(c.noBackupFilesDir, MARK)
-        if (mark.exists()) return
-        Scheduler.rescheduleAll(c)
-        Geo.sync(c)
-        mark.writeText("1")
     }
 
     private fun restart(c: Context) {

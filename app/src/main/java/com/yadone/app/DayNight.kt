@@ -34,6 +34,7 @@ object DayNight {
     fun set(c: Context, m: Int) {
         mode = m
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY, m).apply()
+        Widgets.refresh(c)
     }
 
     /** Re-reads the clock; called every half minute while the app is open. */

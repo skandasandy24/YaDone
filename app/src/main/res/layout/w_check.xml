@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="42dp"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="49dp" android:paddingEnd="4dp" android:paddingTop="4dp" android:paddingBottom="4dp"
+    android:background="?android:attr/selectableItemBackground">
+    <ImageView android:id="@+id/w_icon" android:layout_width="22dp" android:layout_height="22dp" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="15sp" android:textColor="#F3F4FF" android:text=""  android:layout_marginStart="11dp" />
+</LinearLayout>

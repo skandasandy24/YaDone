@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+    android:background="@drawable/w_bg_night" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="12dp" android:paddingTop="4dp" android:paddingBottom="4dp">
+
+    <ImageView android:id="@+id/w_icon" android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/w_tile" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="12dp">
+        <TextView android:id="@+id/w_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textColor="#FF4F9A" android:text="TODAY 4:30 PM" android:fontFamily="sans-serif-condensed" android:textStyle="bold"  />
+        <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="20sp" android:textColor="#F3F4FF" android:text="PICK UP THE CAKE" android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:layout_marginTop="1dp" />
+        <TextView android:id="@+id/w_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textColor="#A9ACD6" android:text="Bakery"  android:layout_marginTop="2dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_late" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:paddingStart="12dp" android:paddingEnd="2dp"
+        android:minWidth="48dp" android:maxLines="1" android:textSize="15sp" android:textColor="#FF5A5A" android:visibility="gone" android:fontFamily="sans-serif-condensed" android:textStyle="bold" />
+</LinearLayout>

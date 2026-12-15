@@ -31,7 +31,7 @@ object Route {
     /** Set by Set destination on the alert screen: the map opens on this task with the route drawn. */
     val focus = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
 
-    data class Path(val points: List<Pair<Double, Double>>, val meters: Double?, val road: Boolean)
+    data class Path(val points: List<Pair<Double, Double>>, val meters: Double?, val road: Boolean, val seconds: Double? = null)
 
     /** Free OSRM servers on OpenStreetMap data, tried in order: the demo server is busy at times. */
     private val SERVERS = listOf(
@@ -63,7 +63,7 @@ object Route {
         val pts = (0 until coords.length()).map { i -> coords.getJSONArray(i).let { it.getDouble(1) to it.getDouble(0) } }
         if (pts.size < 2) error("empty route")
         // join the road route to your exact spot and the exact pin
-        return Path(listOf(fromLat to fromLng) + pts + listOf(toLat to toLng), r.optDouble("distance"), true)
+        return Path(listOf(fromLat to fromLng) + pts + listOf(toLat to toLng), r.optDouble("distance"), true, r.optDouble("duration"))
     }
 
     /** Adds the route source and its two line layers (white casing + pink line) under the buildings. */

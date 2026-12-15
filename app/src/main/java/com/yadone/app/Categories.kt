@@ -210,5 +210,6 @@ object CategoryStore {
         list.forEach { a.put(it.toJson()) }
         file(c).writeText(a.toString())
         flow.value = list
+        Widgets.refresh(c)
     }
 }

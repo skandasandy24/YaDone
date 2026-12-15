@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_upcoming_name">Upcoming task</string>
+    <string name="w_upcoming_about">Your next task, when it rings and where.</string>
+    <string name="w_today_name">Today\'s tasks</string>
+    <string name="w_today_about">Everything for today in time order. Tick checklist items right here.</string>
+    <string name="w_chars_name">Characters</string>
+    <string name="w_chars_about">Tap a character to see their tasks. Add a character or a task.</string>
+    <style name="Theme.YaDone.Tap" parent="android:Theme.NoDisplay" />
+</resources>

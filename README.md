@@ -89,7 +89,7 @@ Without the signing key the build is signed with your own debug key (it can't up
 
 **How releases work**
 Every push to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it builds a signed APK,
-numbers it with the build number, and publishes it as release `v<number>`. The app compares that number with its own
+names it 1.1, 1.2, 1.3... and publishes it with the tag `v<build number>`. The app compares that build number with its own
 version (`Updater.kt`) and offers the update.
 
 The signing key is never in the repo. The workflow reads it from these repository secrets:

@@ -119,6 +119,20 @@ fun AppSettingsDialog(onDismiss: () -> Unit) {
             fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(top = 6.dp))
 
         Spacer(Modifier.height(16.dp))
+        SectionLabel("Home screen widgets")
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Upcoming task" to UpcomingWidget::class.java, "Today's tasks" to TodayWidget::class.java, "Characters" to CharactersWidget::class.java)
+                .forEach { (label, k) ->
+                    Pill(label, false) {
+                        if (!Widgets.pin(c, k)) Toast.makeText(c, "Long-press your home screen, choose Widgets, then YaDone.", Toast.LENGTH_LONG).show()
+                    }
+                }
+        }
+        Text("Tap one to add it, or long-press your home screen and choose Widgets.", fontSize = 13.sp, color = Ui.Muted,
+            modifier = Modifier.padding(top = 6.dp))
+
+        Spacer(Modifier.height(16.dp))
         SectionLabel("Updates")
         Text(st.line(), fontSize = 14.sp, color = Ui.Text)
         (st as? Updater.State.Downloading)?.let {

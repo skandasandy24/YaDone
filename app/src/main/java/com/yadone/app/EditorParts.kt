@@ -67,7 +67,7 @@ fun MissionSection(r: Reminder, onChange: (Reminder) -> Unit) {
             }
         }
         TaskIconRow(r, onChange)
-        // Main mission: gold diamond and top of its category.
+        // Main mission: gold diamond, can't be skipped.
         Column {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -83,7 +83,7 @@ fun MissionSection(r: Reminder, onChange: (Reminder) -> Unit) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Main mission", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
-                    Text(if (r.urgent) "Gold diamond, sorted to the top." else "Off: a regular task.",
+                    Text(if (r.urgent) "Gold diamond, and it can't be skipped." else "Off: a regular task.",
                         fontSize = 13.sp, color = Ui.Muted)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -93,9 +93,254 @@ fun MissionSection(r: Reminder, onChange: (Reminder) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Normal / Checklist / Location / Multi-location / Leave on time. */
+@Composable
+fun KindSection(r: Reminder, onChange: (Reminder) -> Unit) {
+    fun pick(k: TaskKind) {
+        if (k == r.kind) return
+        onChange(when (k) {
+            TaskKind.NORMAL, TaskKind.CHECKLIST -> r.copy(kind = k)
+            TaskKind.PLACE, TaskKind.LEAVE -> r.copy(kind = k, trigger = Trigger.ARRIVE)
+            // a place already chosen becomes the first stop
+            TaskKind.MULTI -> r.copy(kind = k, trigger = Trigger.ARRIVE).let {
+                if (it.stops.isEmpty() && it.hasPlace) it.withStops(listOf(Stop(it.placeName ?: "Place", it.lat!!, it.lng!!))) else it.withStops(it.stops)
+            }
+        })
+    }
+    Column {
+        SectionLabel("Task type")
+        TaskKind.entries.chunked(3).forEachIndexed { row, kinds ->
+          if (row > 0) Spacer(Modifier.height(8.dp))
+          Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { k ->
+                val on = r.kind == k
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().bouncyClick(shape, pressed = 0.95f) { pick(k) }
+                        .background(if (on) Ui.Purple else Ui.Tile, shape).padding(horizontal = 4.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                ) {
+                    val fg = if (on) Color.White else Ui.Text
+                    Icon(when (k) {
+                        TaskKind.NORMAL -> Icons.Filled.TaskAlt
+                        TaskKind.CHECKLIST -> Icons.Filled.Checklist
+                        TaskKind.PLACE -> Icons.Filled.Place
+                        TaskKind.LEAVE -> Icons.Filled.DirectionsRun
+                        TaskKind.MULTI -> Icons.Filled.Route
+                    }, null, tint = fg, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(k.label, color = fg, fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
+          }
+        }
+        Text(r.kind.help, fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** The place(s) of a Location or Multi-location task. */
 @Composable
 fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
+    when (r.kind) {
+        TaskKind.NORMAL, TaskKind.CHECKLIST -> {}
+        TaskKind.PLACE -> OnePlaceSection(r, onChange)
+        TaskKind.LEAVE -> LeaveSection(r, onChange)
+        TaskKind.MULTI -> StopsSection(r, onChange)
+    }
+}
+
+const val MAX_STOPS = 10
+const val MAX_ITEMS = 30
+
+/** Checklist items. The line being typed lives in the editor ([draft]), so Save doesn't lose it. */
+@Composable
+fun ChecklistSection(r: Reminder, draft: String, onDraft: (String) -> Unit, onChange: (Reminder) -> Unit) {
+    fun add() {
+        if (draft.isBlank()) return
+        onChange(r.copy(items = r.items + CheckItem(draft.trim()))); onDraft("")
+    }
+    // each new item pushes the box down: keep it above the keyboard
+    val box = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var count by remember { mutableIntStateOf(r.items.size) }
+    LaunchedEffect(r.items.size) { if (r.items.size > count) { kotlinx.coroutines.delay(60); box.bringIntoView() }; count = r.items.size }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Checklist")
+        r.items.forEachIndexed { i, item ->
+            Row(Modifier.fillMaxWidth().background(Ui.Tile, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (item.ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, if (item.ticked) "Ticked" else null,
+                    tint = if (item.ticked) Ui.Green else Ui.Muted, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(item.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ui.Text, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onChange(r.copy(items = r.items.filterIndexed { k, _ -> k != i })) }) {
+                    Icon(Icons.Filled.Close, "Remove ${item.text}", tint = Ui.Muted)
+                }
+            }
+        }
+        if (r.items.size < MAX_ITEMS) OutlinedTextField(
+            draft, { onDraft(it.take(80)) }, Modifier.fillMaxWidth().bringIntoViewRequester(box), singleLine = true, shape = RoundedCornerShape(12.dp),
+            placeholder = { Text(if (r.items.isEmpty()) "First item, like Milk" else "Add another item") },
+            trailingIcon = { IconButton(onClick = ::add) { Icon(Icons.Filled.Add, "Add item", tint = Ui.Pink) } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, capitalization = KeyboardCapitalization.Sentences),
+            keyboardActions = KeyboardActions(onNext = { add() }),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Ui.Pink, unfocusedBorderColor = Ui.Line,
+                focusedContainerColor = Ui.Tile, unfocusedContainerColor = Ui.Tile, cursorColor = Ui.Pink),
+        ) else Text("That's the most one list can have ($MAX_ITEMS items).", fontSize = 13.sp, color = Ui.Muted)
+    }
+}
+
+/** Leave on time: the place, how you travel, time to get ready, and the estimate from where you are. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LeaveSection(r: Reminder, onChange: (Reminder) -> Unit) {
+    val c = LocalContext.current
+    val latest by rememberUpdatedState(r)
+    val change by rememberUpdatedState(onChange)
+    var working by remember { mutableStateOf(false) }
+    var me by remember { mutableStateOf<Location?>(null) }
+    LaunchedEffect(Unit) { Geo.current(c) { me = it } }
+    LaunchedEffect(r.lat, r.lng, r.travel, me) {
+        val l = me; val la = r.lat; val lo = r.lng
+        if (l == null || la == null || lo == null) return@LaunchedEffect
+        working = true
+        val min = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Leave.minutes(l.latitude, l.longitude, la, lo, r.travel) }
+        working = false
+        change(latest.copy(travelMin = min))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Where to")
+        PlacePicker(r.placeName, r.lat, r.lng, hint = "Choose a place",
+            onPick = { n, la, lo -> onChange(r.copy(placeName = n, lat = la, lng = lo)) },
+            onClear = { onChange(r.copy(placeName = null, lat = null, lng = null, travelMin = 0)) }, canSave = false)
+        Spacer(Modifier.height(8.dp))
+        SectionLabel("How you'll go")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Travel.entries.forEach { t -> Pill(t.label, r.travel == t) { onChange(r.copy(travel = t)) } }
+        }
+        if (r.hasPlace) Text(when {
+            working -> "Working out the trip..."
+            r.travelMin > 0 -> "About ${r.travelMin} min ${r.travel.by} from here. No live traffic, so it adds a little extra."
+            else -> "Needs your location to work out the trip."
+        }, fontSize = 13.sp, color = Ui.Muted)
+        Spacer(Modifier.height(8.dp))
+        SectionLabel("Time to get ready")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 5, 10, 15, 30).forEach { m -> Pill(if (m == 0) "None" else "$m min", r.readyMin == m) { onChange(r.copy(readyMin = m)) } }
+        }
+        if (r.hasPlace) { Spacer(Modifier.height(8.dp)); RadiusPicker(r, onChange) }
+    }
+}
+
+@Composable
+private fun StopsSection(r: Reminder, onChange: (Reminder) -> Unit) {
+    val c = LocalContext.current
+    val saved by SavedPlaces.flow.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Places to visit")
+        r.stops.forEachIndexed { i, s ->
+            val known = saved.find { it.lat == s.lat && it.lng == s.lng }
+            Row(
+                Modifier.fillMaxWidth().background(Ui.Tile, RoundedCornerShape(16.dp)).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${i + 1}", fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ui.Text, modifier = Modifier.width(24.dp))
+                PlaceIcon(if (s.visited) Icons.Filled.Check else known?.iconVec() ?: Icons.Filled.Place,
+                    if (s.visited) Ui.Green else known?.let { Color(it.color) } ?: Ui.Pink, 32)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(s.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ui.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (s.visited) Text("Visited", fontSize = 13.sp, color = Ui.Muted)
+                }
+                if (i > 0) IconButton(onClick = {
+                    onChange(r.withStops(r.stops.toMutableList().apply { add(i - 1, removeAt(i)) }))
+                }) { Icon(Icons.Filled.KeyboardArrowUp, "Move ${s.name} up", tint = Ui.Text) }
+                IconButton(onClick = { onChange(r.withStops(r.stops.filterIndexed { k, _ -> k != i })) }) {
+                    Icon(Icons.Filled.Close, "Remove ${s.name}", tint = Ui.Muted)
+                }
+            }
+        }
+        if (r.stops.size < MAX_STOPS) PlacePicker(null, null, null,
+            hint = when (r.stops.size) { 0 -> "Add the first place"; 1 -> "Add a second place"; else -> "Add another place" },
+            onPick = { n, la, lo ->
+                if (r.stops.any { Geo.distanceM(it.lat, it.lng, la, lo) < 20f })
+                    android.widget.Toast.makeText(c, "$n is already on the list", android.widget.Toast.LENGTH_SHORT).show()
+                else onChange(r.withStops(r.stops + Stop(n, la, lo)))
+            })
+        else Text("That's the most one task can have ($MAX_STOPS places).", fontSize = 13.sp, color = Ui.Muted)
+        Text("The route follows this order, but you can visit them in any order.", fontSize = 13.sp, color = Ui.Muted)
+        if (r.stops.isNotEmpty()) RadiusPicker(r, onChange)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OnePlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
+    var saving by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Place")
+        PlacePicker(r.placeName, r.lat, r.lng, hint = "Choose a place",
+            onPick = { n, la, lo -> onChange(r.copy(placeName = n, lat = la, lng = lo)) },
+            onClear = { onChange(r.copy(placeName = null, lat = null, lng = null)) }, onSave = { saving = true })
+        Text("Tip: on the map, long-press any spot to start a task or save a place there.", fontSize = 13.sp, color = Ui.Muted)
+
+        AnimatedVisibility(r.hasPlace, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(8.dp))
+                SectionLabel("Mark as completed")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Trigger.entries.forEach { t -> Pill(t.label, r.trigger == t) { onChange(r.copy(trigger = t)) } }
+                }
+                AnimatedContent(r.trigger, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "help") { t ->
+                    Text(t.help, fontSize = 13.sp, color = Ui.Muted)
+                }
+                if (r.trigger != Trigger.TIME) {
+                    RadiusPicker(r, onChange)
+                }
+            }
+        }
+    }
+
+    if (saving && r.hasPlace) PlaceDialog(null, r.lat!!, r.lng!!, r.placeName ?: "") { p ->
+        saving = false
+        if (p != null) onChange(r.copy(placeName = p.name))
+    }
+}
+
+/** How close counts as being there: any radius from 50 m to 5 km. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RadiusPicker(r: Reminder, onChange: (Reminder) -> Unit) {
+    val c = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel("Counts as there within")
+        // any radius from 50 m to 5 km: slide, or tap a quick pick
+        val idx = Geo.RADII.indexOfFirst { it >= r.radiusM }.let { if (it < 0) Geo.RADII.lastIndex else it }
+        Text(Geo.radiusLabel(r.radiusM), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Ui.Text)
+        Slider(
+            value = idx.toFloat(), onValueChange = { v -> onChange(r.copy(radiusM = Geo.RADII[v.toInt().coerceIn(0, Geo.RADII.lastIndex)])) },
+            valueRange = 0f..Geo.RADII.lastIndex.toFloat(), steps = Geo.RADII.size - 2,
+            colors = SliderDefaults.colors(thumbColor = Ui.Pink, activeTrackColor = Ui.Pink, inactiveTrackColor = Ui.Tile,
+                activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(100, 200, 500, 1000).forEach { m -> Pill(Geo.radiusLabel(m), r.radiusM == m) { onChange(r.copy(radiusM = m)) } }
+        }
+        if (r.radiusM < 100) Text("Under 100 m the phone may notice you've arrived a little late, especially indoors.",
+            fontSize = 13.sp, color = Ui.Muted)
+        if (!Geo.hasBackground(c)) Text("This needs location set to \"Allow all the time\". You'll be asked when you save.",
+            fontSize = 13.sp, color = Ui.GoldText)
+    }
+}
+
+/** Drop-down to choose a place: your saved places, or search the map. */
+@Composable
+private fun PlacePicker(
+    name: String?, lat: Double?, lng: Double?, hint: String,
+    onPick: (String, Double, Double) -> Unit, onClear: () -> Unit = {}, onSave: () -> Unit = {}, canSave: Boolean = true,
+) {
+    val has = lat != null && lng != null
     val c = LocalContext.current
     val focus = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
@@ -103,11 +348,10 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var me by remember { mutableStateOf<Location?>(null) }
     val saved by SavedPlaces.flow.collectAsState()
-    var saving by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { SavedPlaces.all(c); Geo.current(c) { me = it } }
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    val chosen = saved.find { it.lat == r.lat && it.lng == r.lng }
+    val chosen = saved.find { it.lat == lat && it.lng == lng }
 
     // look the text up on the map as you type (after a short pause)
     LaunchedEffect(query) {
@@ -118,11 +362,11 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
         Geo.search(c, q, me) { list -> main.post { if (query.trim() == q) { results = list.take(6); searching = false } } }
     }
 
-    fun pick(name: String, lat: Double, lng: Double) {
+    fun pick(n: String, la: Double, lo: Double) {
         focus.clearFocus()
         open = false
         query = ""; results = emptyList()
-        onChange(r.copy(placeName = name, lat = lat, lng = lng))
+        onPick(n, la, lo)
     }
 
     // opening the list scrolls it into view once it has grown
@@ -133,7 +377,6 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
     val shown = saved.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel("Place")
         // the drop-down's face: the chosen place, or "Choose a place"
         Row(
             Modifier.fillMaxWidth().clip(shape).background(Ui.Tile)
@@ -142,16 +385,16 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PlaceIcon(chosen?.iconVec() ?: if (r.hasPlace) Icons.Filled.Place else Icons.Filled.AddLocationAlt,
-                chosen?.color?.let { Color(it) } ?: if (r.hasPlace) Ui.Pink else Ui.Line)
+            PlaceIcon(chosen?.iconVec() ?: if (has) Icons.Filled.Place else Icons.Filled.AddLocationAlt,
+                chosen?.color?.let { Color(it) } ?: if (has) Ui.Pink else Ui.Line)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(r.placeName ?: "Choose a place", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    color = if (r.hasPlace) Ui.Text else Ui.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (r.hasPlace) me?.let { Text(Geo.distanceLabel(Geo.distanceM(it.latitude, it.longitude, r.lat!!, r.lng!!)) + " away", fontSize = 13.sp, color = Ui.Muted) }
+                Text(name ?: hint, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    color = if (has) Ui.Text else Ui.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (has) me?.let { Text(Geo.distanceLabel(Geo.distanceM(it.latitude, it.longitude, lat!!, lng!!)) + " away", fontSize = 13.sp, color = Ui.Muted) }
             }
-            if (r.hasPlace && chosen == null) IconButton(onClick = { saving = true }) { Icon(Icons.Filled.BookmarkAdd, "Save as one of your places", tint = Ui.Text) }
-            if (r.hasPlace) IconButton(onClick = { onChange(r.copy(placeName = null, lat = null, lng = null, trigger = Trigger.TIME)) }) {
+            if (has && chosen == null && canSave) IconButton(onClick = { onSave() }) { Icon(Icons.Filled.BookmarkAdd, "Save as one of your places", tint = Ui.Text) }
+            if (has) IconButton(onClick = onClear) {
                 Icon(Icons.Filled.Close, "Remove place", tint = Ui.Muted)
             }
             Icon(Icons.Filled.KeyboardArrowDown, if (open) "Close list" else "Open list", tint = Ui.Text,
@@ -206,44 +449,6 @@ fun PlaceSection(r: Reminder, onChange: (Reminder) -> Unit) {
                     Text("Nothing found for \"${query.trim()}\".", fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(8.dp))
             }
         }
-        Text("Tip: on the map, long-press any spot to start a task or save a place there.", fontSize = 13.sp, color = Ui.Muted)
-
-        AnimatedVisibility(r.hasPlace, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Spacer(Modifier.height(8.dp))
-                SectionLabel("Mark as completed")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Trigger.entries.forEach { t -> Pill(t.label, r.trigger == t) { onChange(r.copy(trigger = t)) } }
-                }
-                AnimatedContent(r.trigger, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "help") { t ->
-                    Text(t.help, fontSize = 13.sp, color = Ui.Muted)
-                }
-                if (r.trigger != Trigger.TIME) {
-                    SectionLabel("Counts as there within")
-                    // any radius from 50 m to 5 km: slide, or tap a quick pick
-                    val idx = Geo.RADII.indexOfFirst { it >= r.radiusM }.let { if (it < 0) Geo.RADII.lastIndex else it }
-                    Text(Geo.radiusLabel(r.radiusM), fontFamily = Cond, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Ui.Text)
-                    Slider(
-                        value = idx.toFloat(), onValueChange = { v -> onChange(r.copy(radiusM = Geo.RADII[v.toInt().coerceIn(0, Geo.RADII.lastIndex)])) },
-                        valueRange = 0f..Geo.RADII.lastIndex.toFloat(), steps = Geo.RADII.size - 2,
-                        colors = SliderDefaults.colors(thumbColor = Ui.Pink, activeTrackColor = Ui.Pink, inactiveTrackColor = Ui.Tile,
-                            activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(100, 200, 500, 1000).forEach { m -> Pill(Geo.radiusLabel(m), r.radiusM == m) { onChange(r.copy(radiusM = m)) } }
-                    }
-                    if (r.radiusM < 100) Text("Under 100 m the phone may notice you've arrived a little late, especially indoors.",
-                        fontSize = 13.sp, color = Ui.Muted)
-                    if (!Geo.hasBackground(c)) Text("This needs location set to \"Allow all the time\". You'll be asked when you save.",
-                        fontSize = 13.sp, color = Ui.GoldText)
-                }
-            }
-        }
-    }
-
-    if (saving && r.hasPlace) PlaceDialog(null, r.lat!!, r.lng!!, r.placeName ?: "") { p ->
-        saving = false
-        if (p != null) onChange(r.copy(placeName = p.name))
     }
 }
 

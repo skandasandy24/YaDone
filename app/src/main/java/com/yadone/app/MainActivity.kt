@@ -98,8 +98,11 @@ class MainActivity : ComponentActivity() {
         GiverStore.all(this)
         GiverStore.migrate(this)
         Geo.sync(this)
-        Backup.ensureScheduled(this)     // after a fresh install or a restore: set every alarm again
-        takeRoute(intent)
+        // set every alarm again: Android drops them all when an app is force-stopped or its data is restored
+        Scheduler.rescheduleAll(this)
+        Widgets.refresh(this)
+        // not again when the screen is rebuilt or reopened from Recents
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takeRoute(intent)
         setContent { AppTheme { App() } }
     }
 
@@ -118,6 +121,7 @@ class MainActivity : ComponentActivity() {
     private fun takeRoute(i: Intent?) {
         val id = i?.getLongExtra(EXTRA_ROUTE, -1L) ?: -1L
         if (id != -1L) Route.focus.value = id
+        i?.getStringExtra(Open.WHAT)?.let { Open.flow.value = Open.Req(it, i.getLongExtra(Open.ID, 0L)) }
     }
 
     companion object {
@@ -142,7 +146,7 @@ fun App() {
     var editing by remember { mutableStateOf<Reminder?>(null) }
     var showSetup by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Reminder?>(null) }
-    var splash by rememberSaveable { mutableStateOf(Route.focus.value == null) }
+    var splash by rememberSaveable { mutableStateOf(Route.focus.value == null && Open.flow.value == null) }
     val routeTo by Route.focus.collectAsState()
     // Set destination from an alert: go straight to the map.
     LaunchedEffect(routeTo) { if (routeTo != null) { editing = null; asking = null; showSetup = false; splash = false } }
@@ -169,7 +173,8 @@ fun App() {
         val draft = Reminder(
             id = System.currentTimeMillis(), callerName = "", hour = t.hour, minute = t.minute, date = t.toLocalDate(),
             placeName = place?.name, lat = place?.lat, lng = place?.lng,
-            trigger = Trigger.TIME,
+            kind = if (place != null) TaskKind.PLACE else TaskKind.NORMAL,
+            trigger = if (place != null) Trigger.ARRIVE else Trigger.TIME,
         )
         val d = draft.copy(catId = catId)
         val g = giverId?.let { id -> GiverStore.get(c, id) }
@@ -181,18 +186,34 @@ fun App() {
         }
     }
 
+    // opened from a widget
+    val opened by Open.flow.collectAsState()
+    var touched by remember { mutableStateOf(false) } // something was typed or changed in the open editor
+    var forMap by remember { mutableStateOf<Open.Req?>(null) }
+    LaunchedEffect(opened) {
+        val o = opened ?: return@LaunchedEffect
+        Open.flow.value = null
+        splash = false
+        if (editing != null && touched) { // don't throw away what you were typing
+            Toast.makeText(c, "Save or close this task first", Toast.LENGTH_SHORT).show(); return@LaunchedEffect
+        }
+        editing = null; asking = null; showSetup = false
+        forMap = o // the map side also closes whatever it had open
+        if (o.what == Open.NEW) newTask(null, null, null)
+    }
+
     var lastEditing by remember { mutableStateOf<Reminder?>(null) }
     editing?.let { lastEditing = it }
     Box(Modifier.fillMaxSize()) {
         MapScreen(onEdit = { editing = it }, onNew = { p, g, cat -> newTask(p, g, cat) }, onSetup = { showSetup = true },
-            guideRequest = guideRequest,
+            guideRequest = guideRequest, open = forMap, onOpened = { forMap = null },
             onGuideClosed = { if (setupAfterGuide) { setupAfterGuide = false; showSetup = true } })
         AnimatedVisibility(
             editing != null,
             enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { it / 3 } + fadeIn(tween(220)),
             exit = slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200)),
         ) {
-            lastEditing?.let { r -> key(r.id) { EditScreen(r, onDone = { editing = null }) } }
+            lastEditing?.let { r -> key(r.id) { EditScreen(r, onTouched = { touched = it }, onDone = { editing = null }) } }
         }
         if (splash) Splash { splash = false }
         else if (editing == null) UpdateBanner(Modifier.align(Alignment.BottomCenter))
@@ -335,13 +356,16 @@ fun SetupDialog(onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditScreen(initial: Reminder, onDone: () -> Unit) {
+fun EditScreen(initial: Reminder, onTouched: (Boolean) -> Unit = {}, onDone: () -> Unit) {
     DisposableEffect(Unit) { onDispose { AlertSounds.stopPreview() } }
     val c = LocalContext.current
     var r by remember { mutableStateOf(initial) }
     val isNew = remember { ReminderStore.get(c, initial.id) == null }
     var showTime by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
+    var itemDraft by remember { mutableStateOf("") }
+    LaunchedEffect(r, itemDraft) { onTouched(r != initial || itemDraft.isNotBlank()) }
+    fun withDraft(x: Reminder) = if (x.kind == TaskKind.CHECKLIST && itemDraft.isNotBlank()) x.copy(items = x.items + CheckItem(itemDraft.trim())) else x
 
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         Geo.sync(c)
@@ -355,27 +379,51 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
         if (r.callerName.isBlank()) {
             Toast.makeText(c, "Give the task a title", Toast.LENGTH_SHORT).show(); return
         }
-        val n = r.copy(enabled = true, callerName = r.callerName.trim(), status = Status.PENDING)
-        if (n.trigger != Trigger.TIME && !n.hasPlace) {
-            Toast.makeText(c, "Pick a place so it can be marked done when you get there", Toast.LENGTH_SHORT).show(); return
+        // what happened to the task while the editor was open (it rang, got done) stays, unless its time changed
+        val live = if (isNew) null else ReminderStore.get(c, initial.id) ?: initial
+        val n = withDraft(r).copy(enabled = true, callerName = r.callerName.trim(), status = Status.PENDING).tidied().let { x ->
+            val sameTrip = live != null && x.isLeave && live.isLeave && x.travel == live.travel && x.readyMin == live.readyMin && x.lat == live.lat && x.lng == live.lng
+            if (live == null) x else x.copy(doneAt = live.doneAt, skippedAt = live.skippedAt, rangAt = live.rangAt, since = live.since,
+                leftFor = if (sameTrip && x.sameTimes(live)) live.leftFor else 0L)
+        }.retimed(live)
+        val sameTime = live != null && n.sameTimes(live)
+        if (n.kind == TaskKind.CHECKLIST && n.items.isEmpty()) {
+            Toast.makeText(c, "Add at least one item to the checklist", Toast.LENGTH_SHORT).show(); return
+        }
+        if ((n.kind == TaskKind.PLACE || n.isLeave) && !n.hasPlace) {
+            Toast.makeText(c, "Choose the place, or make it a Normal task", Toast.LENGTH_SHORT).show(); return
+        }
+        if (n.kind == TaskKind.MULTI && n.stops.size < 2) {
+            Toast.makeText(c, "Add at least 2 places, or make it a Location task", Toast.LENGTH_SHORT).show(); return
         }
         val at = if (n.usesTime) n.nextAt() else null
+        if (at == null && sameTime && live!!.status == Status.PENDING) {
+            // its time has passed and you only changed the words: keep it on the list as it is
+            ReminderStore.save(c, n.copy(enabled = live.enabled)); Geo.sync(c); AlertSounds.stopPreview()
+            Toast.makeText(c, "Saved", Toast.LENGTH_SHORT).show()
+            onDone(); return
+        }
         if (n.usesTime && at == null) {
             Toast.makeText(c, "That time has already passed. Pick a later time.", Toast.LENGTH_SHORT).show()
             return
         }
         if (initial.photo != null && initial.photo != n.photo) File(initial.photo).delete()
         ReminderStore.save(c, n)
-        Scheduler.schedule(c, n)
+        Scheduler.schedule(c, n, keepWaiting = sameTime) // a running snooze or check-in survives a change of words
+        if (n.isLeave) Leave.refresh(c, n.id)
         Geo.sync(c)
         if (n.hasPlace && Route.activeId(c) == null) Route.setActive(c, n.id)
         AlertSounds.stopPreview()
         val whenText = at?.let {
             LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE h:mm a"))
         }
-        Toast.makeText(c, when (n.trigger) {
+        Toast.makeText(c, if (n.isLeave) {
+            val go = n.leaveAt(at!!)
+            if (go <= System.currentTimeMillis()) "Task set. You need to leave now!" else "Task set. Leave about ${AskLater.label(go)}"
+        } else when (n.trigger) {
             Trigger.TIME -> "Task set. Alert $whenText"
-            Trigger.ARRIVE -> "Task set. Alert $whenText; done when you reach ${n.placeName ?: "the place"}"
+            Trigger.ARRIVE -> if (n.isMulti) "Task set. Alert $whenText; done after all ${n.stops.size} places"
+                else "Task set. Alert $whenText; done when you reach ${n.placeName ?: "the place"}"
             Trigger.BOTH -> "Task set. Done $whenText or when you reach ${n.placeName ?: "the place"}"
         }, Toast.LENGTH_SHORT).show()
         if (n.usesPlace && !Geo.hasBackground(c)) {
@@ -385,7 +433,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
         onDone()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Ui.Sheet).imePadding()) {
     Column(Modifier.fillMaxSize().background(Ui.Sheet).verticalScroll(rememberScrollState())) {
         HeroBackground(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 52.dp)) {
@@ -395,7 +443,8 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                     Text(if (isNew) "NEW TASK" else "EDIT TASK", color = Ui.Text, fontSize = 28.sp, fontFamily = Cond,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     if (!isNew) CircleIconButton(Icons.Filled.Delete, "Delete", {
-                        Scheduler.cancel(c, r.id); ReminderStore.delete(c, r.id); onDone()
+                        Scheduler.cancel(c, r.id); ReminderStore.delete(c, r.id)
+                        RingService.settled(c, r.id, ringOn = false); Geo.sync(c); onDone()
                     })
                 }
                 Spacer(Modifier.height(28.dp))
@@ -404,7 +453,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                     Text((r.placeName ?: "a place").uppercase(), color = Ui.Text, fontSize = 44.sp, lineHeight = 46.sp, fontFamily = Cond,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
                 } else {
-                Text("Alert at", color = Ui.Text.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
+                Text(if (r.isLeave) "Be there by" else "Alert at", color = Ui.Text.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
                 AnimatedContent(
                     targetState = LocalTime.of(r.hour, r.minute).format(timeFmt),
                     transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
@@ -450,10 +499,12 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
         // White sheet
         Box(Modifier.fillMaxWidth().background(Ui.HeroEnd)) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Ui.Sheet)
+                // background, not clip: a clip with two round corners stops taps from landing more than 8192 px down the page
+                Modifier.fillMaxWidth().background(Ui.Sheet, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .padding(horizontal = 20.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
+                KindSection(r, onChange = { r = it })
                 CallerSection(r, onChange = { r = it })
                 Column {
                     SectionLabel("Description")
@@ -463,7 +514,8 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                     Text("Optional. Shows on the task card, the alert and the notification.  ${r.message.length}/600",
                         fontSize = 13.sp, color = Ui.Muted, modifier = Modifier.padding(top = 6.dp))
                 }
-                PlaceSection(r, onChange = { r = it })
+                if (r.kind == TaskKind.CHECKLIST) ChecklistSection(r, itemDraft, { itemDraft = it }, onChange = { r = it })
+                if (r.kind != TaskKind.NORMAL && r.kind != TaskKind.CHECKLIST) PlaceSection(r, onChange = { r = it })
                 MissionSection(r, onChange = { r = it })
 
                 if (r.usesTime) Column {
@@ -491,10 +543,17 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                         WhenTile(Icons.Filled.Schedule, "Time", LocalTime.of(r.hour, r.minute).format(timeFmt), Modifier.weight(1f)) { showTime = true }
                     }
                     Spacer(Modifier.height(10.dp))
-                    val next = r.nextAt()
+                    val next = r.retimed(if (isNew) null else initial).nextAt()
+                    val kept = next == null && !isNew && r.sameTimes(initial)
                     AnimatedContent(
                         targetState = when {
+                            kept -> "Its time has passed. You can still save other changes, or pick a later time to be alerted again."
                             next == null -> "That time has already passed. Pick a later date or time."
+                            r.isLeave -> r.leaveAt(next).let { go ->
+                                if (!r.hasPlace || r.travelMin == 0) "Choose the place and I'll work out when to leave."
+                                else if (go <= System.currentTimeMillis()) "You'd need to leave now to make it."
+                                else "Leave about ${AskLater.label(go)}. I check again as it gets closer." +
+                                    (if (r.repeat != Repeat.NONE) " ${r.repeat.label}." else "") }
                             else -> "Alerts you " + LocalDateTime.ofInstant(Instant.ofEpochMilli(next), ZoneId.systemDefault())
                                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM 'at' h:mm a")) +
                                 (if (r.repeat != Repeat.NONE) ", then ${r.repeat.label.lowercase()}" else "")
@@ -502,7 +561,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                         transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 2 }) togetherWith fadeOut(tween(120)) },
                         label = "summary"
                     ) { txt ->
-                        Text(txt, fontSize = 14.sp, color = if (next == null) Color(0xFFD9480F) else Ui.Muted)
+                        Text(txt, fontSize = 14.sp, color = if (next == null && !kept) Color(0xFFD9480F) else Ui.Muted)
                     }
                 }
                 Column {
@@ -552,7 +611,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("Save task", ::save)
                     BigButton("Test alert in 5 seconds", {
-                        ReminderStore.setTest(c, r.copy(callerName = r.callerName.ifBlank { "Test task" }))
+                        ReminderStore.setTest(c, withDraft(r).copy(callerName = r.callerName.ifBlank { "Test task" }).tidied())
                         Scheduler.testIn(c, 5)
                         Toast.makeText(c, "Test alert in 5 seconds. Lock the phone to see the full screen.", Toast.LENGTH_LONG).show()
                     }, dark = false, icon = Icons.Filled.NotificationsActive)
@@ -566,7 +625,7 @@ fun EditScreen(initial: Reminder, onDone: () -> Unit) {
     }
 
     if (showTime) {
-        TimeDialog(r.hour, r.minute, onDismiss = { showTime = false }) { h, m -> r = r.copy(hour = h, minute = m); showTime = false }
+        TimeDialog(r.hour, r.minute, title = if (r.isLeave) "Be there by" else "Set the alert time", onDismiss = { showTime = false }) { h, m -> r = r.copy(hour = h, minute = m); showTime = false }
     }
     if (showDate) {
         val todayUtc = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -615,14 +674,14 @@ fun WhenTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Strin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimeDialog(hour: Int, minute: Int, onDismiss: () -> Unit, onSet: (Int, Int) -> Unit) {
+fun TimeDialog(hour: Int, minute: Int, title: String = "Set the alert time", onDismiss: () -> Unit, onSet: (Int, Int) -> Unit) {
     val st = rememberTimePickerState(hour, minute, is24Hour = false)
     var typing by remember { mutableStateOf(false) }
     val view = LocalView.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(shape = RoundedCornerShape(28.dp), color = Ui.Sheet, modifier = Modifier.padding(16.dp).widthIn(max = 420.dp)) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("SET THE ALERT TIME", fontSize = 26.sp, fontFamily = Cond, fontWeight = FontWeight.Bold, color = Ui.Text,
+                Text(title.uppercase(), fontSize = 26.sp, fontFamily = Cond, fontWeight = FontWeight.Bold, color = Ui.Text,
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(18.dp))
                 AnimatedContent(typing, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "tp") { t ->

@@ -114,7 +114,7 @@ object Updater {
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             if (a.optString("name").endsWith(".apk"))
-                return Release(code, o.optString("name", "1.0.$code"), a.getString("browser_download_url"), a.optLong("size"), o.optString("body"))
+                return Release(code, o.optString("name").removePrefix("YaDone ").ifBlank { "$code" }, a.getString("browser_download_url"), a.optLong("size"), o.optString("body"))
         }
         return null
     }

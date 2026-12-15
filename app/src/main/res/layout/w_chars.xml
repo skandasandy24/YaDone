@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/w_bg_night" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:padding="10dp">
+
+    <GridView android:id="@+id/w_grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:numColumns="auto_fit"
+        android:columnWidth="72dp" android:stretchMode="columnWidth" android:gravity="center" android:scrollbars="none" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp" android:baselineAligned="false">
+        <TextView android:id="@+id/w_add_char" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:paddingStart="6dp" android:paddingEnd="6dp" android:background="@drawable/w_btn_night" android:textColor="#F3F4FF" android:textSize="15sp" android:text="ADD CHARACTER" android:fontFamily="sans-serif-condensed" android:textStyle="bold" />
+        <TextView android:id="@+id/w_add" android:layout_width="0dp" android:layout_weight="1" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end"
+            android:layout_marginStart="8dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:background="@drawable/w_btn_pink" android:textColor="#FFFFFF" android:textSize="15sp" android:text="ADD TASK" android:fontFamily="sans-serif-condensed" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>
